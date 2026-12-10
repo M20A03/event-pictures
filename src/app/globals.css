@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-alabaster: #f7f5f0;
+  --color-stone: #ece8df;
+  --color-ink: #141413;
+  --color-taupe: #6b665e;
+  --color-bronze: #9a7b4f;
+  --color-emerald: #1b7a4e;
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-mono: var(--font-mono), monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #f7f5f0;
+    color: #141413;
+    overflow-x: clip;
+  }
+}
+
+/* Clockwise radial iris-open reveal (Adlure) */
+@property --cw-sweep {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+
+@keyframes clockwise-open {
+  0% {
+    --cw-sweep: 0deg;
+  }
+  100% {
+    --cw-sweep: 360deg;
+  }
+}
+
+.animate-clockwise-open {
+  -webkit-mask-image: conic-gradient(
+    from 0deg,
+    #000 var(--cw-sweep),
+    transparent calc(var(--cw-sweep) + 22deg)
+  );
+  mask-image: conic-gradient(
+    from 0deg,
+    #000 var(--cw-sweep),
+    transparent calc(var(--cw-sweep) + 22deg)
+  );
+  animation: clockwise-open 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3D Tile Flip Grid */
+.tile-grid-perspective {
+  perspective: 1100px;
+}
+
+.tile-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tile-card.revealed {
+  transform: rotateY(180deg);
+}
+
+.tile-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.tile-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-card,
+  .animate-clockwise-open {
+    transition: none;
+    animation: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}

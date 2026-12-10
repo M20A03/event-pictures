@@ -3,3 +3,6 @@ __pycache__/
 data/
 .env
 *.db
+.next/
+node_modules/
+next-env.d.ts
