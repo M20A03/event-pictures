@@ -36,6 +36,30 @@ export default function AdminPage() {
   const [setAsTarget, setSetAsTarget] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && sessionStorage.getItem("ep_admin_ok") === "1") {
+      setUnlocked(true);
+    }
+  }, []);
+
+  const verifyPin = async () => {
+    setPinError("");
+    const res = await fetch("/api/admin/verify-pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: pinInput }),
+    });
+    if (res.ok) {
+      sessionStorage.setItem("ep_admin_ok", "1");
+      setUnlocked(true);
+    } else {
+      setPinError("Incorrect Admin PIN.");
+    }
+  };
 
   const loadOverview = useCallback(async () => {
     const res = await fetch("/api/admin/overview").then((r) => r.json());
@@ -56,8 +80,8 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
+    if (unlocked) loadOverview();
+  }, [unlocked, loadOverview]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -162,6 +186,38 @@ export default function AdminPage() {
   return (
     <>
       <Navbar />
+      {!unlocked ? (
+        <main className="mx-auto max-w-[440px] px-4 py-14">
+          <SpotlightCard className="p-6 text-center sm:p-7">
+            <div className="mb-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f]">
+              Organizer Access
+            </div>
+            <h1 className="font-serif text-3xl text-[#141413]">Admin Lock</h1>
+            <p className="mt-1.5 text-sm text-[#6b665e]">
+              Enter the Event Admin PIN to manage faculty photos and department mystery targets.
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") verifyPin();
+              }}
+              placeholder="Enter PIN (default: 2512)"
+              className="mt-5 w-full rounded-xl border border-[#141413]/15 bg-[#f7f5f0] px-4 py-3 text-center font-mono text-base tracking-[0.2em] outline-none focus:border-[#9a7b4f] focus:bg-white"
+            />
+            {pinError && <p className="mt-2 text-xs font-medium text-[#8f2d2d]">{pinError}</p>}
+            <MagneticButton
+              wrapperClassName="mt-4 w-full"
+              onClick={verifyPin}
+              className="w-full rounded-full bg-[#141413] px-5 py-3 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22]"
+            >
+              Unlock Admin
+            </MagneticButton>
+          </SpotlightCard>
+        </main>
+      ) : (
       <main className="mx-auto grid max-w-[1180px] gap-5 px-3.5 py-5 pb-12 sm:gap-6 sm:px-6 sm:py-8 sm:pb-16">
         <SpotlightCard className="p-4 sm:p-7">
           <div className="mb-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
@@ -457,6 +513,7 @@ export default function AdminPage() {
           </div>
         </SpotlightCard>
       </main>
+      )}
     </>
   );
 }

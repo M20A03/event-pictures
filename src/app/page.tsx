@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
+import { launchConfetti, playFlipSound, playWinSound, playWrongSound } from "@/lib/gameEffects";
 
 interface DepartmentInfo {
   name: string;
@@ -37,6 +38,8 @@ export default function PlayPage() {
   const [completedDepts, setCompletedDepts] = useState<Set<string>>(new Set());
   const [selectedDept, setSelectedDept] = useState("");
   const [gridOverride, setGridOverride] = useState("default");
+  const [roundMode, setRoundMode] = useState<"random" | "allotted">("random");
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const [roundId, setRoundId] = useState<string | null>(null);
   const [activeDept, setActiveDept] = useState("");
@@ -47,6 +50,7 @@ export default function PlayPage() {
   const [revealedTiles, setRevealedTiles] = useState<Record<number, string>>({});
   const [pendingTiles, setPendingTiles] = useState<Set<number>>(new Set());
   const [canGuess, setCanGuess] = useState(false);
+  const [hintSpec, setHintSpec] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "active" | "won" | "forfeited">("idle");
 
   const [facultyOptions, setFacultyOptions] = useState<FacultyOption[]>([]);
@@ -66,23 +70,26 @@ export default function PlayPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [starting, setStarting] = useState(false);
 
-  const loadDepartments = useCallback(async (nameOverride?: string) => {
-    const pName = (nameOverride ?? playerName).trim() || "Guest Team";
-    const [dRes, pRes] = await Promise.all([
-      fetch("/api/departments").then((r) => r.json()),
-      fetch("/api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ player_name: pName }),
-      })
-        .then((r) => r.json())
-        .catch(() => ({ completed_departments: [] })),
-    ]);
-    const avail: DepartmentInfo[] = (dRes.departments || []).filter((d: DepartmentInfo) => d.has_target);
-    setDepartments(avail);
-    setCompletedDepts(new Set(pRes.completed_departments || []));
-    setSelectedDept((prev) => (prev && avail.some((a) => a.name === prev) ? prev : avail[0]?.name || ""));
-  }, [playerName]);
+  const loadDepartments = useCallback(
+    async (nameOverride?: string) => {
+      const pName = (nameOverride ?? playerName).trim() || "Guest Team";
+      const [dRes, pRes] = await Promise.all([
+        fetch("/api/departments").then((r) => r.json()),
+        fetch("/api/progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ player_name: pName }),
+        })
+          .then((r) => r.json())
+          .catch(() => ({ completed_departments: [] })),
+      ]);
+      const avail: DepartmentInfo[] = (dRes.departments || []).filter((d: DepartmentInfo) => d.has_target);
+      setDepartments(avail);
+      setCompletedDepts(new Set(pRes.completed_departments || []));
+      setSelectedDept((prev) => (prev && avail.some((a) => a.name === prev) ? prev : avail[0]?.name || ""));
+    },
+    [playerName]
+  );
 
   const loadLeaderboard = useCallback(async () => {
     const res = await fetch("/api/leaderboard").then((r) => r.json());
@@ -129,6 +136,7 @@ export default function PlayPage() {
       const payload: Record<string, unknown> = {
         player_name: playerName.trim() || "Guest Team",
         department: dept,
+        mode: roundMode,
       };
       if (gridOverride === "4" || gridOverride === "5") {
         payload.grid_size = Number(gridOverride);
@@ -150,6 +158,7 @@ export default function PlayPage() {
       setRevealedTiles({});
       setPendingTiles(new Set());
       setCanGuess(false);
+      setHintSpec(null);
       setStatus("active");
       setFacultyOptions(data.faculty_options || []);
       setSearchQuery("");
@@ -177,6 +186,8 @@ export default function PlayPage() {
 
   const handleTileClick = async (idx: number) => {
     if (status !== "active" || revealedTiles[idx] || pendingTiles.has(idx) || !roundId) return;
+    // Optimistic instant 3D flip + sound at 0ms
+    playFlipSound(soundEnabled);
     setPendingTiles((prev) => new Set(prev).add(idx));
     try {
       const res = await fetch("/api/round/reveal", {
@@ -190,6 +201,9 @@ export default function PlayPage() {
       setRevealedTiles((prev) => ({ ...prev, [idx]: data.data_url }));
       setCanGuess(data.can_guess);
       setScore(data.score);
+      if (data.hint_specialization) {
+        setHintSpec(data.hint_specialization);
+      }
       if (data.deduction === 0) {
         setClueLog((prev) => [...prev, `Tile #${idx + 1} flipped (Free first clue · Score: ${data.score})`]);
         setFeedback({
@@ -230,6 +244,8 @@ export default function PlayPage() {
       if (data.correct) {
         setStatus("won");
         setScore(data.score);
+        playWinSound(soundEnabled);
+        launchConfetti();
         setClueLog((prev) => [...prev, `Guessed ${facLabel} — CORRECT (${data.score} pts)`]);
         const title = `Correct! ${data.correct_faculty.name}`;
         setResultInfo({
@@ -240,6 +256,7 @@ export default function PlayPage() {
         setFeedback({ msg: title, tone: "success" });
         loadLeaderboard();
       } else {
+        playWrongSound(soundEnabled);
         setCanGuess(data.can_guess);
         setClueLog((prev) => [...prev, `Guessed ${facLabel} — Incorrect`]);
         setFeedback({
@@ -276,7 +293,7 @@ export default function PlayPage() {
     }
   };
 
-  const revealedCount = Object.keys(revealedTiles).length;
+  const revealedCount = Object.keys(revealedTiles).length + pendingTiles.size;
 
   return (
     <>
@@ -292,19 +309,28 @@ export default function PlayPage() {
               transition={{ duration: 0.25 }}
             >
               <SpotlightCard className="gsap-reveal p-4 sm:p-7">
-                <div className="mb-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
-                  Christmas Faculty Challenge
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
+                    Christmas Faculty Challenge
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSoundEnabled((s) => !s)}
+                    className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#6b665e] transition hover:bg-[#ece8df]"
+                  >
+                    Sound: {soundEnabled ? "ON" : "OFF"}
+                  </button>
                 </div>
                 <h1 className="font-serif text-[1.85rem] leading-[1.08] tracking-tight text-[#141413] sm:text-[clamp(2rem,4vw,2.75rem)]">
                   Reveal one patch. <em className="italic text-[#1b7a4e]">Name the faculty.</em>
                 </h1>
                 <p className="mt-2 max-w-[64ch] text-sm text-[#6b665e] sm:text-[0.96rem]">
-                  Each department has one allotted mystery portrait. Your{" "}
+                  Identify the faculty member from a hidden tile grid. Your{" "}
                   <strong className="text-[#141413]">first tile flip is free</strong> (0 deduction); each
                   additional clue deducts points.
                 </p>
 
-                <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+                <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
                       Team / Player Name
@@ -353,6 +379,19 @@ export default function PlayPage() {
                       <option value="5">5 × 5 (25 Tiles, -8/extra)</option>
                     </select>
                   </div>
+                  <div>
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                      Selection Mode
+                    </label>
+                    <select
+                      value={roundMode}
+                      onChange={(e) => setRoundMode(e.target.value as "random" | "allotted")}
+                      className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                    >
+                      <option value="random">Rotate Random Faculty</option>
+                      <option value="allotted">Official Allotted Target</option>
+                    </select>
+                  </div>
                   <div className="flex gap-2">
                     <MagneticButton
                       wrapperClassName="flex-1"
@@ -389,9 +428,18 @@ export default function PlayPage() {
                   <span className="truncate rounded-full border border-[#d4af37]/30 bg-[#d4af37]/15 px-2.5 py-1 text-[0.7rem] font-medium text-[#e7c96d] sm:px-3 sm:text-[0.74rem]">
                     {activeDept}
                   </span>
-                  <span className="shrink-0">
-                    {gridSize} × {gridSize} Grid
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      className="touch-manipulation rounded-full border border-white/15 px-2.5 py-0.5 text-[0.68rem] text-[#b7b1a5] hover:border-[#d4af37]"
+                    >
+                      {soundEnabled ? "Sound On" : "Muted"}
+                    </button>
+                    <span>
+                      {gridSize} × {gridSize}
+                    </span>
+                  </div>
                 </div>
 
                 <div
@@ -400,22 +448,18 @@ export default function PlayPage() {
                 >
                   {Array.from({ length: totalTiles }, (_, idx) => {
                     const imgUrl = revealedTiles[idx];
-                    const isRevealed = Boolean(imgUrl);
                     const isPending = pendingTiles.has(idx);
+                    const isFlipped = Boolean(imgUrl) || isPending;
                     return (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => handleTileClick(idx)}
                         aria-label={`Tile ${idx + 1}`}
-                        className={`tile-card touch-manipulation ${isRevealed ? "revealed cursor-default" : "cursor-pointer"}`}
+                        className={`tile-card touch-manipulation ${isFlipped ? "revealed cursor-default" : "cursor-pointer"}`}
                       >
                         <span
-                          className={`tile-face flex items-center justify-center rounded-[7px] border font-mono text-xs font-medium tabular-nums transition sm:rounded-[10px] sm:text-sm ${
-                            isPending
-                              ? "animate-pulse border-[#d4af37] text-white"
-                              : "border-[#d4af37]/25 text-[#f7f5f0]/80 hover:border-[#d4af37] hover:text-white"
-                          }`}
+                          className="tile-face flex items-center justify-center rounded-[7px] border border-[#d4af37]/25 font-mono text-xs font-medium tabular-nums text-[#f7f5f0]/80 transition hover:border-[#d4af37] hover:text-white sm:rounded-[10px] sm:text-sm"
                           style={{
                             background: "radial-gradient(circle at 30% 25%, #1c2420, #111513)",
                           }}
@@ -423,13 +467,17 @@ export default function PlayPage() {
                           {idx + 1}
                         </span>
                         <span className="tile-face tile-back rounded-[7px] border border-white/15 bg-[#1a1a22] sm:rounded-[10px]">
-                          {imgUrl && (
+                          {imgUrl ? (
                             <img
                               src={imgUrl}
                               alt={`Revealed tile ${idx + 1}`}
                               decoding="async"
                               className="h-full w-full object-cover"
                             />
+                          ) : (
+                            <span className="flex h-full w-full animate-pulse items-center justify-center bg-[#23232e] font-mono text-[0.65rem] text-[#d4af37]">
+                              ...
+                            </span>
                           )}
                         </span>
                       </button>
@@ -438,7 +486,7 @@ export default function PlayPage() {
                 </div>
               </div>
 
-              {/* Right: Score, Guess Controls & Ledger */}
+              {/* Right: Score, Hint, Guess Controls & Ledger */}
               <SpotlightCard className="p-4 sm:p-7">
                 <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
                   <div className="rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
@@ -466,6 +514,12 @@ export default function PlayPage() {
                     </div>
                   </div>
                 </div>
+
+                {hintSpec && (
+                  <div className="mb-3 rounded-xl border border-[#9a7b4f]/30 bg-[#f4ebd8]/60 px-3.5 py-2 font-mono text-xs text-[#6f5324]">
+                    Clue Unlocked · Specialization: <strong>{hintSpec}</strong>
+                  </div>
+                )}
 
                 <div
                   className={`mb-4 rounded-xl border px-3.5 py-3 text-sm ${
@@ -555,16 +609,25 @@ export default function PlayPage() {
                     <div className="w-full">
                       <h3 className="font-serif text-2xl text-[#141413]">{resultInfo.title}</h3>
                       <p className="mt-1 mb-3 text-sm text-[#6b665e]">{resultInfo.meta}</p>
-                      <MagneticButton
-                        wrapperClassName="w-full sm:w-auto"
-                        onClick={() => {
-                          setStatus("idle");
-                          loadDepartments();
-                        }}
-                        className="w-full rounded-full bg-[#141413] px-5 py-2.5 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22] sm:w-auto sm:py-2"
-                      >
-                        Play Another Department
-                      </MagneticButton>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <MagneticButton
+                          wrapperClassName="w-full sm:w-auto"
+                          onClick={() => startRound(activeDept)}
+                          className="w-full rounded-full bg-[#1b7a4e] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#102a22] sm:w-auto sm:py-2"
+                        >
+                          Next Person ({activeDept})
+                        </MagneticButton>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatus("idle");
+                            loadDepartments();
+                          }}
+                          className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
+                        >
+                          Switch Dept
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -618,7 +681,23 @@ export default function PlayPage() {
                 ) : (
                   leaderboard.map((row, idx) => (
                     <tr key={`${row.player_name}-${row.department}-${idx}`} className="border-b border-[#141413]/10">
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{idx + 1}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
+                        {idx === 0 ? (
+                          <span className="rounded-full bg-[#d4af37]/20 px-2 py-0.5 text-xs font-semibold text-[#8c6b10]">
+                            1st
+                          </span>
+                        ) : idx === 1 ? (
+                          <span className="rounded-full bg-[#141413]/10 px-2 py-0.5 text-xs font-semibold text-[#141413]">
+                            2nd
+                          </span>
+                        ) : idx === 2 ? (
+                          <span className="rounded-full bg-[#9a7b4f]/20 px-2 py-0.5 text-xs font-semibold text-[#7d5f35]">
+                            3rd
+                          </span>
+                        ) : (
+                          idx + 1
+                        )}
+                      </td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold sm:px-3">{row.player_name}</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">{row.department}</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">

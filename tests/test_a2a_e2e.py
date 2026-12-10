@@ -96,10 +96,10 @@ class TestEventPicturesA2A(unittest.TestCase):
             self.assertTrue(d["has_target"])
 
     def test_03_round_scoring_and_anti_cheat(self) -> None:
-        # Start 4x4 round
+        # Start 4x4 round (allotted mode for deterministic target check)
         r = requests.post(
             f"{self.base}/api/round/start",
-            json={"player_name": "Team Holly", "department": "Computer Science", "grid_size": 4},
+            json={"player_name": "Team Holly", "department": "Computer Science", "grid_size": 4, "mode": "allotted"},
             timeout=5,
         )
         self.assertEqual(r.status_code, 200)

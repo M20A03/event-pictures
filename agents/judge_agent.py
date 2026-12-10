@@ -28,10 +28,29 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
     def start_round(inp: dict[str, Any]) -> dict[str, Any]:
         player_name = (inp.get("player_name") or "Guest Team").strip() or "Guest Team"
         department = (inp.get("department") or "").strip()
+        mode = (inp.get("mode") or "random").strip().lower()
         if not department:
             raise ValueError("department is required")
 
-        target = client.call(catalog_url, "get_department_target", {"department": department})
+        # Avoid repeating the same faculty for the same player in random mode
+        exclude_ids: list[str] = []
+        if mode != "allotted":
+            with _ROUND_LOCK:
+                conn = _get_conn()
+                try:
+                    prev_rows = conn.execute(
+                        "SELECT DISTINCT faculty_id FROM rounds WHERE LOWER(player_name) = LOWER(?) AND department = ?",
+                        (player_name, department),
+                    ).fetchall()
+                    exclude_ids = [r["faculty_id"] for r in prev_rows]
+                finally:
+                    conn.close()
+
+        target = client.call(
+            catalog_url,
+            "get_department_target",
+            {"department": department, "mode": mode, "exclude_ids": exclude_ids},
+        )
         grid_override = inp.get("grid_size")
         grid_size = int(grid_override) if grid_override in (4, 5, "4", "5") else int(target["grid_size"])
         faculty_list = client.call(catalog_url, "list_faculty", {"department": department})["faculty"]
@@ -56,6 +75,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "round_id": round_id,
             "player_name": player_name,
             "department": department,
+            "mode": mode,
             "grid_size": grid_size,
             "total_tiles": grid_size * grid_size,
             "penalty_per_extra_tile": _penalty_per_extra_tile(grid_size),
@@ -111,6 +131,12 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "get_tile_bytes",
             {"faculty_id": faculty_id, "grid_size": grid_size, "tile_index": tile_index},
         )
+        hint_specialization = None
+        if len(revealed) >= 2:
+            fac_list = client.call(catalog_url, "list_faculty", {})["faculty"]
+            target_info = next((f for f in fac_list if f["id"] == faculty_id), {})
+            hint_specialization = target_info.get("designation")
+
         return {
             "round_id": round_id,
             "tile_index": tile_index,
@@ -120,6 +146,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "can_guess": len(revealed) > guesses_used,
             "deduction": deduction,
             "score": score,
+            "hint_specialization": hint_specialization,
             "status": "active",
         }
 

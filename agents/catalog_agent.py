@@ -320,21 +320,48 @@ def handle_set_allotment(inp: dict[str, Any]) -> dict[str, Any]:
 
 def handle_get_department_target(inp: dict[str, Any]) -> dict[str, Any]:
     dept = (inp.get("department") or "").strip()
+    mode = (inp.get("mode") or "random").strip().lower()
+    exclude_ids = set(inp.get("exclude_ids") or [])
     with _DB_LOCK:
         conn = _get_conn()
         try:
-            row = conn.execute(
-                """
-                SELECT d.name AS department, d.grid_size, f.id, f.name, f.designation
-                FROM departments d
-                JOIN faculty f ON f.id = d.target_faculty_id
-                WHERE d.name = ?
-                """,
+            dept_row = conn.execute(
+                "SELECT name AS department, grid_size, target_faculty_id FROM departments WHERE name = ?",
                 (dept,),
             ).fetchone()
-            if not row:
-                raise ValueError(f"No mystery faculty allotted for department: {dept}")
-            return dict(row)
+            if not dept_row:
+                raise ValueError(f"Department not found: {dept}")
+
+            if mode == "allotted" and dept_row["target_faculty_id"]:
+                row = conn.execute(
+                    "SELECT id, name, designation FROM faculty WHERE id = ?",
+                    (dept_row["target_faculty_id"],),
+                ).fetchone()
+                if row:
+                    return {
+                        "department": dept,
+                        "grid_size": dept_row["grid_size"],
+                        "id": row["id"],
+                        "name": row["name"],
+                        "designation": row["designation"],
+                    }
+
+            rows = conn.execute(
+                "SELECT id, name, designation FROM faculty WHERE department = ?",
+                (dept,),
+            ).fetchall()
+            if not rows:
+                raise ValueError(f"No faculty available for department: {dept}")
+            candidates = [r for r in rows if r["id"] not in exclude_ids] or rows
+            import random
+            pick = random.choice(candidates)
+            return {
+                "department": dept,
+                "grid_size": dept_row["grid_size"],
+                "id": pick["id"],
+                "name": pick["name"],
+                "designation": pick["designation"],
+            }
         finally:
             conn.close()
 

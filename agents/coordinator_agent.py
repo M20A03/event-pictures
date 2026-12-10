@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
@@ -96,6 +97,14 @@ def build_coordinator_server(
         path = raw_path.split("?", 1)[0]
         try:
             body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            if path == "/api/admin/verify-pin":
+                expected = os.environ.get("ADMIN_PIN", "2512")
+                pin = str(body.get("pin") or "").strip()
+                if pin != expected:
+                    send_json(handler, 401, {"ok": False, "error": "Invalid Admin PIN"})
+                    return True
+                send_json(handler, 200, {"ok": True})
+                return True
             route_map = {
                 "/api/round/start": (judge_url, "start_round"),
                 "/api/round/reveal": (judge_url, "reveal_tile"),
