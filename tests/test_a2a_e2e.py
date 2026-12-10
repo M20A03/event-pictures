@@ -37,6 +37,34 @@ class TestEventPicturesA2A(unittest.TestCase):
             threading.Thread(target=s.serve_forever, daemon=True).start()
         cls.base = "http://127.0.0.1:18080"
 
+        # Seed isolated test fixtures via Admin API
+        sample_png = tmp_path / "fixture.png"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=#14362B:s=300x300:d=1",
+                "-frames:v", "1", str(sample_png),
+            ],
+            check=True,
+        )
+        b64 = "data:image/png;base64," + base64.b64encode(sample_png.read_bytes()).decode("ascii")
+        for name, dept, is_target in [
+            ("Dr. Aarav Mehta", "Computer Science", True),
+            ("Prof. Nidhi Rao", "Computer Science", False),
+        ]:
+            requests.post(
+                f"{cls.base}/api/admin/faculty",
+                json={
+                    "name": name,
+                    "department": dept,
+                    "designation": "Professor",
+                    "grid_size": 4,
+                    "set_as_target": is_target,
+                    "image_base64": b64,
+                },
+                timeout=10,
+            ).raise_for_status()
+
     @classmethod
     def tearDownClass(cls) -> None:
         for s in cls.servers:
@@ -61,7 +89,7 @@ class TestEventPicturesA2A(unittest.TestCase):
         r = requests.get(f"{self.base}/api/departments", timeout=5)
         self.assertEqual(r.status_code, 200)
         depts = r.json()["departments"]
-        self.assertGreaterEqual(len(depts), 4)
+        self.assertGreaterEqual(len(depts), 1)
         for d in depts:
             self.assertNotIn("target_faculty_id", d)
             self.assertNotIn("target_name", d)

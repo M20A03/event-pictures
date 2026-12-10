@@ -105,109 +105,21 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
         tile_px = 600 // grid_size
         out_dir = TILES_DIR / faculty_id / str(grid_size)
         out_dir.mkdir(parents=True, exist_ok=True)
+        total = grid_size * grid_size
+        split_labels = "".join(f"[s{i}]" for i in range(total))
+        filters = [f"[0:v]split={total}{split_labels}"]
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(std_path)]
+        maps: list[str] = []
         for row in range(grid_size):
             for col in range(grid_size):
                 idx = row * grid_size + col
                 x = col * tile_px
                 y = row * tile_px
-                tile_file = out_dir / f"tile_{idx}.png"
-                subprocess.run(
-                    [
-                        "ffmpeg",
-                        "-y",
-                        "-loglevel",
-                        "error",
-                        "-i",
-                        str(std_path),
-                        "-vf",
-                        f"crop={tile_px}:{tile_px}:{x}:{y}",
-                        str(tile_file),
-                    ],
-                    check=True,
-                )
+                filters.append(f"[s{idx}]crop={tile_px}:{tile_px}:{x}:{y}[o{idx}]")
+                maps.extend(["-map", f"[o{idx}]", "-frames:v", "1", str(out_dir / f"tile_{idx}.png")])
+        cmd.extend(["-filter_complex", ";".join(filters), *maps])
+        subprocess.run(cmd, check=True)
     return std_path
-
-
-def _generate_demo_portrait(dest: Path, bg_hex: str, accent_hex: str, initials: str) -> None:
-    """Generate a clean editorial geometric portrait card using ffmpeg for demo seeding."""
-    # Draw a crisp 600x600 portrait silhouette + geometric badge using ffmpeg lavfi
-    vf = (
-        f"drawbox=x=210:y=115:w=180:h=180:color={accent_hex}:t=fill,"
-        f"drawbox=x=140:y=320:w=320:h=240:color={accent_hex}@0.85:t=fill,"
-        f"drawbox=x=30:y=30:w=540:h=540:color=#F5EFE6@0.35:t=3"
-    )
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            f"color=c={bg_hex}:s=600x600:d=1",
-            "-vf",
-            vf,
-            "-frames:v",
-            "1",
-            str(dest),
-        ],
-        check=True,
-    )
-
-
-def seed_demo_data_if_empty() -> None:
-    """Seed sample departments and faculty only when the database is empty."""
-    with _DB_LOCK:
-        conn = _get_conn()
-        try:
-            count = conn.execute("SELECT COUNT(*) FROM faculty").fetchone()[0]
-            if count > 0:
-                return
-        finally:
-            conn.close()
-
-    demo_faculty = [
-        ("Dr. Aarav Mehta", "Computer Science", "Professor & HOD", "#14362B", "#C89B3C", True),
-        ("Prof. Nidhi Rao", "Computer Science", "Associate Professor", "#1B4332", "#D9A441", False),
-        ("Dr. Vikram Nair", "Computer Science", "Assistant Professor", "#0F2922", "#E0B65B", False),
-        ("Dr. Priya Iyer", "Electronics & Comm", "Professor", "#2C1810", "#D49B35", True),
-        ("Prof. Rohan Kulkarni", "Electronics & Comm", "Associate Professor", "#3D1F14", "#C88D32", False),
-        ("Dr. Ananya Sen", "Mechanical Engg", "Professor & Dean", "#1A2639", "#C89B3C", True),
-        ("Prof. Kabir Verma", "Mechanical Engg", "Assistant Professor", "#24344D", "#DFB15B", False),
-        ("Dr. Meera Joshi", "Mathematics", "Professor", "#2B192E", "#D4A348", True),
-        ("Prof. Siddharth Bose", "Mathematics", "Associate Professor", "#3B213F", "#C89B3C", False),
-    ]
-
-    tmp_dir = DATA_DIR / "tmp_seed"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    for name, dept, desig, bg, accent, is_target in demo_faculty:
-        fid = str(uuid.uuid4())[:8]
-        raw_img = tmp_dir / f"{fid}.png"
-        initials = "".join(p[0] for p in name.split()[:2])
-        _generate_demo_portrait(raw_img, bg, accent, initials)
-        std_path = _slice_photo_with_ffmpeg(raw_img, fid)
-        with _DB_LOCK:
-            conn = _get_conn()
-            try:
-                conn.execute(
-                    "INSERT INTO faculty (id, name, department, designation, photo_path, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (fid, name, dept, desig, str(std_path), _utc_now()),
-                )
-                conn.execute(
-                    "INSERT OR IGNORE INTO departments (name, target_faculty_id, grid_size) VALUES (?, NULL, 4)",
-                    (dept,),
-                )
-                if is_target:
-                    conn.execute(
-                        "UPDATE departments SET target_faculty_id = ? WHERE name = ?",
-                        (fid, dept),
-                    )
-                conn.commit()
-            finally:
-                conn.close()
-        if raw_img.exists():
-            raw_img.unlink()
 
 
 def handle_list_departments(_: dict[str, Any]) -> dict[str, Any]:
@@ -332,11 +244,16 @@ def handle_delete_faculty(inp: dict[str, Any]) -> dict[str, Any]:
     with _DB_LOCK:
         conn = _get_conn()
         try:
-            conn.execute("UPDATE departments SET target_faculty_id = NULL WHERE target_faculty_id = ?", (fid,))
-            cur = conn.execute("DELETE FROM faculty WHERE id = ?", (fid,))
-            conn.commit()
-            if cur.rowcount == 0:
+            row = conn.execute("SELECT department FROM faculty WHERE id = ?", (fid,)).fetchone()
+            if not row:
                 raise ValueError("Faculty not found")
+            dept = row["department"]
+            conn.execute("UPDATE departments SET target_faculty_id = NULL WHERE target_faculty_id = ?", (fid,))
+            conn.execute("DELETE FROM faculty WHERE id = ?", (fid,))
+            rem = conn.execute("SELECT COUNT(*) FROM faculty WHERE department = ?", (dept,)).fetchone()[0]
+            if rem == 0:
+                conn.execute("DELETE FROM departments WHERE name = ?", (dept,))
+            conn.commit()
         finally:
             conn.close()
     return {"deleted": fid}
@@ -414,7 +331,6 @@ def handle_get_full_photo(inp: dict[str, Any]) -> dict[str, Any]:
 
 def build_catalog_server(host: str = "127.0.0.1", port: int = 8001):
     init_db()
-    seed_demo_data_if_empty()
     card = {
         "name": "catalog-media-agent",
         "description": "Manages faculty database, department allotments, and server-side ffmpeg tile slicing.",
