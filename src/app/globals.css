@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-alabaster: #f7f5f0;
-  --color-stone: #ece8df;
-  --color-ink: #141413;
-  --color-taupe: #6b665e;
-  --color-bronze: #9a7b4f;
-  --color-emerald: #1b7a4e;
+  --color-alabaster: #f6f2e9;
+  --color-stone: #ebe4d5;
+  --color-ink: #131614;
+  --color-taupe: #656057;
+  --color-bronze: #a67c37;
+  --color-emerald: #123528;
+  --color-pine: #1b4d38;
+  --color-cranberry: #8c2d2d;
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-serif: "Instrument Serif", Georgia, serif;
   --font-mono: "JetBrains Mono", monospace;
@@ -15,8 +17,13 @@
 @layer base {
   html,
   body {
-    background-color: #f7f5f0;
-    color: #141413;
+    background-color: #f6f2e9;
+    background-image: radial-gradient(
+      ellipse 85% 45% at 50% 0%,
+      rgba(18, 53, 40, 0.06),
+      transparent 70%
+    );
+    color: #131614;
     overflow-x: clip;
   }
 }

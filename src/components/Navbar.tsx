@@ -8,36 +8,45 @@ export function Navbar() {
   const isAdmin = pathname?.startsWith("/admin");
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#141413]/10 bg-[#f7f5f0]/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#123528]/10 bg-[#f6f2e9]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 sm:py-3.5">
-        <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <Link
             href="/"
-            className="truncate font-serif text-2xl font-normal tracking-tight text-[#141413] no-underline sm:text-[1.65rem]"
+            aria-label="Event Pictures Home"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#c9a45c]/50 bg-[#123528] font-serif text-base text-[#f6f2e9] shadow-sm no-underline sm:h-9 sm:w-9 sm:text-lg"
           >
-            Event Pictures
+            EP
           </Link>
-          <span className="font-mono text-[0.62rem] uppercase tracking-[0.12em] text-[#9a7b4f] sm:text-[0.72rem]">
-            Christ Yeshwanthpur
-          </span>
+          <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+            <Link
+              href="/"
+              className="truncate font-serif text-xl font-normal tracking-tight text-[#131614] no-underline sm:text-[1.6rem]"
+            >
+              Event Pictures
+            </Link>
+            <span className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[#a67c37] sm:text-[0.7rem]">
+              Christ Yeshwanthpur
+            </span>
+          </div>
         </div>
         <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href="/"
-            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-medium transition sm:px-3.5 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
               !isAdmin
-                ? "border border-[#141413]/10 bg-white text-[#141413]"
-                : "text-[#6b665e] hover:bg-[#ece8df] hover:text-[#141413]"
+                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
+                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
             }`}
           >
             Play
           </Link>
           <Link
             href="/admin"
-            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-medium transition sm:px-3.5 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
               isAdmin
-                ? "border border-[#141413]/10 bg-white text-[#141413]"
-                : "text-[#6b665e] hover:bg-[#ece8df] hover:text-[#141413]"
+                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
+                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
             }`}
           >
             Admin

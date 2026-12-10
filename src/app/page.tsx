@@ -511,48 +511,58 @@ export default function PlayPage() {
               transition={{ duration: 0.25 }}
             >
               <SpotlightCard className="gsap-reveal p-4 sm:p-7">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-full border border-[#123528]/15 bg-[#123528]/8 px-3 py-1 font-mono text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#123528] sm:text-[0.72rem]">
                     Christmas Faculty Challenge
-                  </div>
+                  </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleNewGameSession}
-                      className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#141413] transition hover:bg-[#ece8df]"
+                      className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.7rem] font-medium text-[#131614] transition hover:bg-[#ebe4d5]"
                     >
                       New Game Session
                     </button>
                     <button
                       type="button"
                       onClick={() => setSoundEnabled((s) => !s)}
-                      className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#6b665e] transition hover:bg-[#ece8df]"
+                      className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.7rem] text-[#656057] transition hover:bg-[#ebe4d5]"
                     >
                       Sound: {soundEnabled ? "ON" : "OFF"}
                     </button>
                   </div>
                 </div>
-                <h1 className="font-serif text-[1.85rem] leading-[1.08] tracking-tight text-[#141413] sm:text-[clamp(2rem,4vw,2.75rem)]">
-                  Reveal one patch. <em className="italic text-[#1b7a4e]">Name the faculty.</em>
+                <h1 className="font-serif text-[1.95rem] leading-[1.06] tracking-tight text-[#131614] sm:text-[clamp(2.1rem,4.2vw,2.9rem)]">
+                  Reveal one patch. <em className="italic text-[#1b4d38]">Name the faculty.</em>
                 </h1>
-                <p className="mt-2 max-w-[64ch] text-sm text-[#6b665e] sm:text-[0.96rem]">
-                  Add up to 10 teams for your session, flip a tile, and identify the faculty member. Your{" "}
-                  <strong className="text-[#141413]">first tile flip is free</strong> (0 deduction).
+                <p className="mt-2 max-w-[64ch] text-sm text-[#656057] sm:text-[0.96rem]">
+                  Add up to 10 teams for your session, flip a tile, and identify the faculty member.
                 </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className="rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#123528]">
+                    1st Tile Free (0 pts)
+                  </span>
+                  <span className="rounded-full border border-[#a67c37]/25 bg-[#f6efe0] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#7a5820]">
+                    Extra Tiles: -10 (4×4) / -8 (5×5)
+                  </span>
+                  <span className="rounded-full border border-[#123528]/12 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.68rem] text-[#656057]">
+                    90s Clock · +10 Speed Bonus (≥30s left)
+                  </span>
+                </div>
 
                 {/* Shared Session Code & Invite Bar */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#9a7b4f]/25 bg-[#f4ebd8]/45 px-3.5 py-2.5">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#a67c37]/30 bg-[#efe9db]/80 px-3.5 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
                       Session Code:
                     </span>
-                    <strong className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs tracking-widest text-[#141413] border border-[#141413]/10">
+                    <strong className="rounded-lg border border-[#123528]/15 bg-[#fffdf8] px-2.5 py-1 font-mono text-xs tracking-widest text-[#123528]">
                       {sessionId || "..."}
                     </strong>
                     <button
                       type="button"
                       onClick={handleCopyInvite}
-                      className="touch-manipulation rounded-full border border-[#141413]/15 bg-white px-3 py-1 text-xs font-medium text-[#141413] hover:bg-[#ece8df]"
+                      className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1 text-xs font-medium text-[#131614] transition hover:bg-[#f6f2e9]"
                     >
                       {copiedMsg || "Copy Invite Link"}
                     </button>
@@ -563,12 +573,12 @@ export default function PlayPage() {
                       value={joinCodeInput}
                       onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       placeholder="Join code..."
-                      className="min-w-0 flex-1 rounded-full border border-[#141413]/15 bg-white px-3 py-1 font-mono text-base uppercase outline-none focus:border-[#9a7b4f] sm:w-28 sm:text-xs"
+                      className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1 font-mono text-base uppercase outline-none focus:border-[#a67c37] sm:w-28 sm:text-xs"
                     />
                     <button
                       type="button"
                       onClick={() => switchSessionCode(joinCodeInput)}
-                      className="touch-manipulation shrink-0 rounded-full border border-[#141413]/15 bg-white px-3 py-1 text-xs font-semibold text-[#141413] hover:bg-[#ece8df]"
+                      className="touch-manipulation shrink-0 rounded-full bg-[#123528] px-3.5 py-1 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
                     >
                       Join
                     </button>
@@ -576,9 +586,9 @@ export default function PlayPage() {
                 </div>
 
                 {/* Multi-Team Roster (Up to 10 Teams) */}
-                <div className="mt-4 rounded-2xl border border-[#141413]/10 bg-[#f7f5f0] p-3.5">
+                <div className="mt-4 rounded-2xl border border-[#123528]/10 bg-[#f6f2e9] p-3.5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
                       Session Teams ({teams.length} / 10)
                     </span>
                     <div className="flex w-full gap-1.5 sm:w-auto">
@@ -591,13 +601,13 @@ export default function PlayPage() {
                         }}
                         placeholder="Add team name..."
                         disabled={teams.length >= 10}
-                        className="min-w-0 flex-1 rounded-full border border-[#141413]/15 bg-white px-3 py-1.5 text-base outline-none focus:border-[#9a7b4f] sm:w-44 sm:text-xs"
+                        className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1.5 text-base outline-none focus:border-[#a67c37] sm:w-44 sm:text-xs"
                       />
                       <button
                         type="button"
                         onClick={handleAddTeam}
                         disabled={teams.length >= 10 || !newTeamInput.trim()}
-                        className="touch-manipulation shrink-0 rounded-full bg-[#141413] px-3.5 py-1.5 text-xs font-semibold text-[#f7f5f0] disabled:opacity-40"
+                        className="touch-manipulation shrink-0 rounded-full bg-[#123528] px-3.5 py-1.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] disabled:opacity-40"
                       >
                         + Add
                       </button>
@@ -611,8 +621,8 @@ export default function PlayPage() {
                           key={t}
                           className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
                             active
-                              ? "border-[#1b7a4e] bg-[#1b7a4e] text-white"
-                              : "border-[#141413]/15 bg-white text-[#141413]"
+                              ? "border-[#123528] bg-[#123528] text-[#f6f2e9] ring-2 ring-[#c9a45c]/35"
+                              : "border-[#123528]/15 bg-[#fffdf8] text-[#131614] hover:border-[#a67c37]/50"
                           }`}
                         >
                           <button
@@ -643,7 +653,7 @@ export default function PlayPage() {
 
                 <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
                   <div>
-                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Team / Player Name
                     </label>
                     <input
@@ -652,17 +662,17 @@ export default function PlayPage() {
                       onChange={(e) => setPlayerName(e.target.value)}
                       onBlur={() => loadDepartments()}
                       placeholder="e.g., Team Pine"
-                      className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Department
                     </label>
                     <select
                       value={selectedDept}
                       onChange={(e) => setSelectedDept(e.target.value)}
-                      className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     >
                       {departments.length === 0 ? (
                         <option value="">Loading departments...</option>
@@ -677,13 +687,13 @@ export default function PlayPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Grid Size
                     </label>
                     <select
                       value={gridOverride}
                       onChange={(e) => setGridOverride(e.target.value)}
-                      className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     >
                       <option value="default">Department Default</option>
                       <option value="4">4 × 4 (16 Tiles, -10/extra)</option>
@@ -691,13 +701,13 @@ export default function PlayPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Selection Mode
                     </label>
                     <select
                       value={roundMode}
                       onChange={(e) => setRoundMode(e.target.value as "random" | "allotted")}
-                      className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     >
                       <option value="random">Rotate Random Faculty</option>
                       <option value="allotted">Official Allotted Target</option>
@@ -708,7 +718,7 @@ export default function PlayPage() {
                       wrapperClassName="flex-1"
                       onClick={() => startRound()}
                       disabled={starting || !selectedDept}
-                      className="w-full rounded-full bg-[#141413] px-5 py-3 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22] disabled:opacity-45 sm:py-2.5"
+                      className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:py-2.5"
                     >
                       {starting ? "Starting..." : "Start Round"}
                     </MagneticButton>
@@ -716,7 +726,7 @@ export default function PlayPage() {
                       onClick={pickRandomDepartment}
                       disabled={starting || departments.length === 0}
                       title="Pick a random unplayed department"
-                      className="rounded-full border border-[#141413]/15 px-4 py-3 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df] disabled:opacity-45 sm:py-2.5"
+                      className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-3 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5] disabled:opacity-45 sm:py-2.5"
                     >
                       Random
                     </MagneticButton>
@@ -733,18 +743,18 @@ export default function PlayPage() {
               transition={{ duration: 0.25 }}
               className="grid grid-cols-1 items-start gap-5 sm:gap-7 lg:grid-cols-[minmax(300px,510px)_1fr]"
             >
-              {/* Left: Dark Editorial Tile Board */}
-              <div className="rounded-[18px] border border-[#d4af37]/25 bg-[#0e0e14] p-3.5 text-[#f7f5f0] shadow-[0_24px_48px_-18px_rgba(14,14,20,0.35)] sm:rounded-[20px] sm:p-5">
-                <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[0.7rem] text-[#b7b1a5] sm:mb-3.5 sm:text-xs">
-                  <span className="truncate rounded-full border border-[#d4af37]/30 bg-[#d4af37]/15 px-2.5 py-1 text-[0.7rem] font-medium text-[#e7c96d] sm:px-3 sm:text-[0.74rem]">
+              {/* Left: Deep Evergreen Editorial Tile Board */}
+              <div className="rounded-[20px] border border-[#c9a45c]/30 bg-gradient-to-b from-[#102920] to-[#0a1a14] p-3.5 text-[#f6f2e9] shadow-[0_24px_48px_-18px_rgba(10,26,20,0.45)] sm:rounded-[22px] sm:p-5">
+                <div className="mb-2.5 flex items-center justify-between gap-2 font-mono text-[0.7rem] text-[#c7c0b2] sm:text-xs">
+                  <span className="truncate rounded-full border border-[#c9a45c]/35 bg-[#c9a45c]/15 px-2.5 py-1 text-[0.7rem] font-medium text-[#e7cf8b] sm:px-3 sm:text-[0.74rem]">
                     {activeDept}
                   </span>
                   <div className="flex shrink-0 items-center gap-2">
                     <span
-                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold ${
+                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold tabular-nums ${
                         remainingSeconds <= 15
-                          ? "border-[#8f2d2d]/60 bg-[#8f2d2d]/30 text-[#ffb3b3]"
-                          : "border-[#d4af37]/30 bg-[#d4af37]/15 text-[#e7c96d]"
+                          ? "border-[#b83b3b]/70 bg-[#8c2d2d]/40 text-[#ffb8b8]"
+                          : "border-[#c9a45c]/35 bg-[#c9a45c]/15 text-[#e7cf8b]"
                       }`}
                     >
                       {remainingSeconds}s
@@ -752,7 +762,7 @@ export default function PlayPage() {
                     <button
                       type="button"
                       onClick={() => setSoundEnabled((s) => !s)}
-                      className="touch-manipulation rounded-full border border-white/15 px-2.5 py-0.5 text-[0.68rem] text-[#b7b1a5] hover:border-[#d4af37]"
+                      className="touch-manipulation rounded-full border border-white/15 px-2.5 py-0.5 text-[0.68rem] text-[#c7c0b2] transition hover:border-[#c9a45c] hover:text-white"
                     >
                       {soundEnabled ? "Sound On" : "Muted"}
                     </button>
@@ -760,6 +770,14 @@ export default function PlayPage() {
                       {gridSize} × {gridSize}
                     </span>
                   </div>
+                </div>
+                <div className="mb-3 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      remainingSeconds <= 15 ? "bg-[#c84b4b]" : "bg-[#c9a45c]"
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, (remainingSeconds / 90) * 100))}%` }}
+                  />
                 </div>
 
                 <div
@@ -779,14 +797,14 @@ export default function PlayPage() {
                         className={`tile-card touch-manipulation ${isFlipped ? "revealed cursor-default" : "cursor-pointer"}`}
                       >
                         <span
-                          className="tile-face flex items-center justify-center rounded-[7px] border border-[#d4af37]/25 font-mono text-xs font-medium tabular-nums text-[#f7f5f0]/80 transition hover:border-[#d4af37] hover:text-white sm:rounded-[10px] sm:text-sm"
+                          className="tile-face flex items-center justify-center rounded-[7px] border border-[#c9a45c]/25 font-mono text-xs font-medium tabular-nums text-[#e7cf8b]/85 transition hover:border-[#c9a45c] hover:text-white sm:rounded-[10px] sm:text-sm"
                           style={{
-                            background: "radial-gradient(circle at 30% 25%, #1c2420, #111513)",
+                            background: "radial-gradient(circle at 30% 25%, #194233, #0e241c)",
                           }}
                         >
                           {idx + 1}
                         </span>
-                        <span className="tile-face tile-back rounded-[7px] border border-white/15 bg-[#1a1a22] sm:rounded-[10px]">
+                        <span className="tile-face tile-back rounded-[7px] border border-[#c9a45c]/30 bg-[#132b22] sm:rounded-[10px]">
                           {imgUrl ? (
                             <img
                               src={imgUrl}
@@ -795,7 +813,7 @@ export default function PlayPage() {
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <span className="flex h-full w-full animate-pulse items-center justify-center bg-[#23232e] font-mono text-[0.65rem] text-[#d4af37]">
+                            <span className="flex h-full w-full animate-pulse items-center justify-center bg-[#153126] font-mono text-[0.65rem] text-[#e7cf8b]">
                               ...
                             </span>
                           )}
@@ -809,34 +827,34 @@ export default function PlayPage() {
               {/* Right: Score, Hint, Guess Controls & Ledger */}
               <SpotlightCard className="p-4 sm:p-7">
                 <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-                  <div className="rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
-                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.68rem]">
+                  <div className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
+                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.68rem]">
                       Score
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#141413] sm:text-2xl">
+                    <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#123528] sm:text-2xl">
                       {score}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
-                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.68rem]">
+                  <div className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
+                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.68rem]">
                       Tiles
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#141413] sm:text-2xl">
+                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#131614] sm:text-2xl">
                       {revealedCount}/{totalTiles}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
-                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.68rem]">
+                  <div className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
+                    <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.68rem]">
                       Next Flip
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#141413] sm:text-2xl">
+                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#1b4d38] sm:text-2xl">
                       {revealedCount === 0 ? "Free" : `-${penaltyPerExtra}`}
                     </div>
                   </div>
                 </div>
 
                 {hintSpec && (
-                  <div className="mb-3 rounded-xl border border-[#9a7b4f]/30 bg-[#f4ebd8]/60 px-3.5 py-2 font-mono text-xs text-[#6f5324]">
+                  <div className="mb-3 rounded-xl border border-[#a67c37]/30 bg-[#efe9db]/70 px-3.5 py-2 font-mono text-xs text-[#6e501b]">
                     Clue Unlocked · Specialization: <strong>{hintSpec}</strong>
                   </div>
                 )}
@@ -844,10 +862,10 @@ export default function PlayPage() {
                 <div
                   className={`mb-4 rounded-xl border px-3.5 py-3 text-sm ${
                     feedback.tone === "error"
-                      ? "border-[#8f2d2d]/25 bg-[#fbecec] text-[#8f2d2d]"
+                      ? "border-[#8c2d2d]/25 bg-[#fbecec] text-[#8c2d2d]"
                       : feedback.tone === "success"
-                      ? "border-[#1b7a4e]/30 bg-[#eaf5ef] text-[#102a22]"
-                      : "border-[#141413]/10 bg-[#f7f5f0] text-[#141413]"
+                      ? "border-[#123528]/25 bg-[#eaf3ee] text-[#123528]"
+                      : "border-[#123528]/10 bg-[#f6f2e9] text-[#131614]"
                   }`}
                 >
                   {feedback.msg}
@@ -856,7 +874,7 @@ export default function PlayPage() {
                 {status === "active" && (
                   <div>
                     <div className="mb-3">
-                      <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                      <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                         Filter Faculty Name
                       </label>
                       <input
@@ -864,17 +882,17 @@ export default function PlayPage() {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Type to filter department faculty..."
-                        className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                        className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                       />
                     </div>
                     <div className="mb-4">
-                      <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                      <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                         Select Faculty Member
                       </label>
                       <select
                         value={selectedFacultyId}
                         onChange={(e) => setSelectedFacultyId(e.target.value)}
-                        className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base text-[#141413] outline-none transition focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
+                        className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                       >
                         {filteredFaculty.length === 0 ? (
                           <option value="">No matching faculty</option>
@@ -892,7 +910,7 @@ export default function PlayPage() {
                         wrapperClassName="w-full sm:w-auto"
                         onClick={handleGuess}
                         disabled={!canGuess || !selectedFacultyId}
-                        className="w-full rounded-full bg-[#1b7a4e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#102a22] disabled:opacity-45 sm:w-auto sm:py-2.5"
+                        className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:w-auto sm:py-2.5"
                       >
                         Submit Guess
                       </MagneticButton>
@@ -900,7 +918,7 @@ export default function PlayPage() {
                         <button
                           type="button"
                           onClick={handleForfeit}
-                          className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2.5 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
+                          className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-2.5 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5]"
                         >
                           Reveal Answer
                         </button>
@@ -910,7 +928,7 @@ export default function PlayPage() {
                             setStatus("idle");
                             loadDepartments();
                           }}
-                          className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2.5 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
+                          className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-2.5 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5]"
                         >
                           Change Dept
                         </button>
@@ -920,21 +938,21 @@ export default function PlayPage() {
                 )}
 
                 {resultInfo && (
-                  <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl border border-[#141413]/10 bg-[#f7f5f0] p-4 text-center sm:flex-row sm:items-center sm:text-left">
+                  <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl border border-[#a67c37]/35 bg-[#f6f2e9] p-4 text-center sm:flex-row sm:items-center sm:text-left">
                     <img
                       src={resultInfo.photoUrl}
                       alt="Faculty portrait"
-                      className="animate-clockwise-open h-28 w-28 shrink-0 rounded-xl border-2 border-[#9a7b4f] object-cover"
+                      className="animate-clockwise-open h-28 w-28 shrink-0 rounded-xl border-2 border-[#a67c37] object-cover shadow-sm"
                     />
                     <div className="w-full">
-                      <h3 className="font-serif text-2xl text-[#141413]">{resultInfo.title}</h3>
-                      <p className="mt-1 mb-3 text-sm text-[#6b665e]">{resultInfo.meta}</p>
+                      <h3 className="font-serif text-2xl text-[#131614]">{resultInfo.title}</h3>
+                      <p className="mt-1 mb-3 text-sm text-[#656057]">{resultInfo.meta}</p>
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {roundMode === "random" && (
                           <MagneticButton
                             wrapperClassName="w-full sm:w-auto"
                             onClick={() => startRound(activeDept)}
-                            className="w-full rounded-full bg-[#1b7a4e] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#102a22] sm:w-auto sm:py-2"
+                            className="w-full rounded-full bg-[#123528] px-5 py-2.5 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] sm:w-auto sm:py-2"
                           >
                             Next Person ({activeDept})
                           </MagneticButton>
@@ -942,7 +960,7 @@ export default function PlayPage() {
                         <button
                           type="button"
                           onClick={handleShareResult}
-                          className="touch-manipulation rounded-full border border-[#9a7b4f]/40 bg-white px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#f4ebd8]"
+                          className="touch-manipulation rounded-full border border-[#a67c37]/45 bg-[#fffdf8] px-4 py-2 text-sm font-semibold text-[#131614] transition hover:bg-[#efe9db]"
                         >
                           {copiedMsg || "Share Result"}
                         </button>
@@ -952,7 +970,7 @@ export default function PlayPage() {
                             setStatus("idle");
                             loadDepartments();
                           }}
-                          className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
+                          className="touch-manipulation rounded-full border border-[#123528]/15 px-4 py-2 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5]"
                         >
                           {roundMode === "allotted" ? "Play Another Department" : "Switch Dept"}
                         </button>
@@ -961,11 +979,11 @@ export default function PlayPage() {
                   </div>
                 )}
 
-                <div className="mt-5 border-t border-[#141413]/10 pt-3.5">
-                  <div className="mb-1.5 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                <div className="mt-5 border-t border-[#123528]/10 pt-3.5">
+                  <div className="mb-1.5 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
                     Clue &amp; Guess Ledger
                   </div>
-                  <ul className="m-0 list-disc pl-5 text-xs text-[#6b665e]">
+                  <ul className="m-0 list-disc pl-5 text-xs text-[#656057]">
                     {clueLog.map((entry, idx) => (
                       <li key={idx}>{entry}</li>
                     ))}
@@ -980,23 +998,23 @@ export default function PlayPage() {
         <SpotlightCard className="gsap-reveal mt-6 p-4 sm:mt-7 sm:p-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">Event Leaderboard</h2>
-              <p className="font-mono text-[0.68rem] text-[#6b665e]">
-                Shared Session: <strong>{sessionId || "..."}</strong>
+              <h2 className="font-serif text-2xl text-[#131614] sm:text-[1.7rem]">Event Leaderboard</h2>
+              <p className="font-mono text-[0.68rem] text-[#656057]">
+                Shared Session: <strong className="text-[#123528]">{sessionId || "..."}</strong>
               </p>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleClearSessionLeaderboard}
-                className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-3 py-1.5 text-xs font-medium text-[#8f2d2d] transition hover:bg-[#fbecec] sm:px-3.5 sm:text-sm"
+                className="touch-manipulation rounded-full border border-[#8c2d2d]/30 px-3 py-1.5 text-xs font-medium text-[#8c2d2d] transition hover:bg-[#fbecec] sm:px-3.5 sm:text-sm"
               >
                 Clear Session
               </button>
               <button
                 type="button"
                 onClick={loadLeaderboard}
-                className="touch-manipulation rounded-full border border-[#141413]/15 px-3.5 py-1.5 text-xs font-medium text-[#141413] transition hover:bg-[#ece8df] sm:px-4 sm:text-sm"
+                className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 text-xs font-medium text-[#131614] transition hover:bg-[#ebe4d5] sm:px-4 sm:text-sm"
               >
                 Refresh
               </button>
@@ -1005,7 +1023,7 @@ export default function PlayPage() {
           <div className="-mx-2 overflow-x-auto px-2">
             <table className="w-full border-collapse text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.72rem]">
+                <tr className="border-b border-[#123528]/12 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.72rem]">
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">#</th>
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Player / Team</th>
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
@@ -1018,44 +1036,44 @@ export default function PlayPage() {
               <tbody>
                 {leaderboard.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-3 py-4 text-[#6b665e]">
+                    <td colSpan={7} className="px-3 py-4 text-[#656057]">
                       No completed rounds yet.
                     </td>
                   </tr>
                 ) : (
                   leaderboard.map((row, idx) => (
-                    <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#141413]/10">
+                    <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#123528]/10 transition hover:bg-[#f6f2e9]/70">
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
                         {idx === 0 ? (
-                          <span className="rounded-full bg-[#d4af37]/20 px-2 py-0.5 text-xs font-semibold text-[#8c6b10]">
+                          <span className="rounded-full border border-[#c9a45c]/50 bg-[#f6efe0] px-2.5 py-0.5 text-xs font-semibold text-[#7a5820]">
                             1st
                           </span>
                         ) : idx === 1 ? (
-                          <span className="rounded-full bg-[#141413]/10 px-2 py-0.5 text-xs font-semibold text-[#141413]">
+                          <span className="rounded-full bg-[#123528]/10 px-2.5 py-0.5 text-xs font-semibold text-[#123528]">
                             2nd
                           </span>
                         ) : idx === 2 ? (
-                          <span className="rounded-full bg-[#9a7b4f]/20 px-2 py-0.5 text-xs font-semibold text-[#7d5f35]">
+                          <span className="rounded-full bg-[#a67c37]/15 px-2.5 py-0.5 text-xs font-semibold text-[#6e501b]">
                             3rd
                           </span>
                         ) : (
                           idx + 1
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold sm:px-3">{row.player_name}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">{row.department}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold text-[#131614] sm:px-3">{row.player_name}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-[#656057] sm:px-3">{row.department}</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
                         {row.grid_size}×{row.grid_size}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{row.tiles_used}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono font-semibold text-[#1b7a4e] sm:px-3">
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono font-semibold text-[#1b4d38] sm:px-3">
                         {row.score}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
                         <button
                           type="button"
                           onClick={() => handleDeleteLeaderboardRow(row.round_id)}
-                          className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-2.5 py-0.5 text-xs font-medium text-[#8f2d2d] hover:bg-[#fbecec]"
+                          className="touch-manipulation rounded-full border border-[#8c2d2d]/30 px-2.5 py-0.5 text-xs font-medium text-[#8c2d2d] transition hover:bg-[#fbecec]"
                         >
                           Remove
                         </button>

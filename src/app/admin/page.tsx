@@ -198,11 +198,11 @@ export default function AdminPage() {
       {!unlocked ? (
         <main className="mx-auto max-w-[440px] px-4 py-14">
           <SpotlightCard className="p-6 text-center sm:p-7">
-            <div className="mb-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f]">
+            <span className="inline-flex rounded-full border border-[#123528]/15 bg-[#123528]/8 px-3 py-1 font-mono text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#123528]">
               Organizer Access
-            </div>
-            <h1 className="font-serif text-3xl text-[#141413]">Admin Lock</h1>
-            <p className="mt-1.5 text-sm text-[#6b665e]">
+            </span>
+            <h1 className="mt-2 font-serif text-3xl text-[#131614]">Admin Lock</h1>
+            <p className="mt-1.5 text-sm text-[#656057]">
               Enter the Event Admin PIN to manage faculty photos and department mystery targets.
             </p>
             <input
@@ -214,13 +214,13 @@ export default function AdminPage() {
                 if (e.key === "Enter") verifyPin();
               }}
               placeholder="Enter Admin PIN"
-              className="mt-5 w-full rounded-xl border border-[#141413]/15 bg-[#f7f5f0] px-4 py-3 text-center font-mono text-base tracking-[0.2em] outline-none focus:border-[#9a7b4f] focus:bg-white"
+              className="mt-5 w-full rounded-xl border border-[#123528]/15 bg-[#f6f2e9] px-4 py-3 text-center font-mono text-base tracking-[0.2em] outline-none focus:border-[#a67c37] focus:bg-[#fffdf8]"
             />
-            {pinError && <p className="mt-2 text-xs font-medium text-[#8f2d2d]">{pinError}</p>}
+            {pinError && <p className="mt-2 text-xs font-medium text-[#8c2d2d]">{pinError}</p>}
             <MagneticButton
               wrapperClassName="mt-4 w-full"
               onClick={verifyPin}
-              className="w-full rounded-full bg-[#141413] px-5 py-3 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22]"
+              className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
             >
               Unlock Admin
             </MagneticButton>
@@ -351,7 +351,7 @@ export default function AdminPage() {
                   wrapperClassName="w-full sm:w-auto"
                   onClick={handleUpload}
                   disabled={uploading}
-                  className="w-full rounded-full bg-[#141413] px-5 py-3 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22] disabled:opacity-45 sm:w-auto sm:py-2.5"
+                  className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:w-auto sm:py-2.5"
                 >
                   {uploading ? "Slicing..." : "Save & Slice Photo"}
                 </MagneticButton>
