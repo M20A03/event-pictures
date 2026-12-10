@@ -26,21 +26,22 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
     client = A2AClient()
 
     def start_round(inp: dict[str, Any]) -> dict[str, Any]:
+        session_id = (inp.get("session_id") or "default").strip() or "default"
         player_name = (inp.get("player_name") or "Guest Team").strip() or "Guest Team"
         department = (inp.get("department") or "").strip()
         mode = (inp.get("mode") or "random").strip().lower()
         if not department:
             raise ValueError("department is required")
 
-        # Avoid repeating the same faculty for the same player in random mode
+        # Avoid repeating the same faculty for the same player/session in random mode
         exclude_ids: list[str] = []
         if mode != "allotted":
             with _ROUND_LOCK:
                 conn = _get_conn()
                 try:
                     prev_rows = conn.execute(
-                        "SELECT DISTINCT faculty_id FROM rounds WHERE LOWER(player_name) = LOWER(?) AND department = ?",
-                        (player_name, department),
+                        "SELECT DISTINCT faculty_id FROM rounds WHERE session_id = ? AND LOWER(player_name) = LOWER(?) AND department = ?",
+                        (session_id, player_name, department),
                     ).fetchall()
                     exclude_ids = [r["faculty_id"] for r in prev_rows]
                 finally:
@@ -62,10 +63,10 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             try:
                 conn.execute(
                     """
-                    INSERT INTO rounds (id, player_name, department, faculty_id, grid_size, revealed_tiles, guesses_used, score, status, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, '[]', 0, 100, 'active', ?, ?)
+                    INSERT INTO rounds (id, session_id, player_name, department, faculty_id, grid_size, revealed_tiles, guesses_used, score, status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, '[]', 0, 100, 'active', ?, ?)
                     """,
-                    (round_id, player_name, department, target["id"], grid_size, now, now),
+                    (round_id, session_id, player_name, department, target["id"], grid_size, now, now),
                 )
                 conn.commit()
             finally:
@@ -229,39 +230,64 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "correct_faculty": target_info,
         }
 
-    def get_leaderboard(_: dict[str, Any]) -> dict[str, Any]:
+    def get_leaderboard(inp: dict[str, Any]) -> dict[str, Any]:
+        session_id = (inp.get("session_id") or "").strip()
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
-                rows = conn.execute(
-                    """
-                    SELECT player_name, department, grid_size, score,
-                           json_array_length(revealed_tiles) AS tiles_used,
-                           updated_at
-                    FROM rounds
-                    WHERE status = 'won'
-                    ORDER BY score DESC, tiles_used ASC, updated_at ASC
-                    LIMIT 20
-                    """
-                ).fetchall()
+                if session_id:
+                    rows = conn.execute(
+                        """
+                        SELECT player_name, department, grid_size, score,
+                               json_array_length(revealed_tiles) AS tiles_used,
+                               updated_at
+                        FROM rounds
+                        WHERE status = 'won' AND session_id = ?
+                        ORDER BY score DESC, tiles_used ASC, updated_at ASC
+                        LIMIT 20
+                        """,
+                        (session_id,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT player_name, department, grid_size, score,
+                               json_array_length(revealed_tiles) AS tiles_used,
+                               updated_at
+                        FROM rounds
+                        WHERE status = 'won'
+                        ORDER BY score DESC, tiles_used ASC, updated_at ASC
+                        LIMIT 20
+                        """
+                    ).fetchall()
                 return {"leaderboard": [dict(r) for r in rows]}
             finally:
                 conn.close()
 
     def get_player_progress(inp: dict[str, Any]) -> dict[str, Any]:
         player_name = (inp.get("player_name") or "").strip()
+        session_id = (inp.get("session_id") or "").strip()
         if not player_name:
             return {"completed_departments": []}
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
-                rows = conn.execute(
-                    """
-                    SELECT DISTINCT department FROM rounds
-                    WHERE LOWER(player_name) = LOWER(?) AND status IN ('won', 'forfeited')
-                    """,
-                    (player_name,),
-                ).fetchall()
+                if session_id:
+                    rows = conn.execute(
+                        """
+                        SELECT DISTINCT department FROM rounds
+                        WHERE session_id = ? AND LOWER(player_name) = LOWER(?) AND status IN ('won', 'forfeited')
+                        """,
+                        (session_id, player_name),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT DISTINCT department FROM rounds
+                        WHERE LOWER(player_name) = LOWER(?) AND status IN ('won', 'forfeited')
+                        """,
+                        (player_name,),
+                    ).fetchall()
                 return {"completed_departments": [r["department"] for r in rows]}
             finally:
                 conn.close()

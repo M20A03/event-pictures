@@ -33,7 +33,10 @@ interface LeaderboardRow {
 export default function PlayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [playerName, setPlayerName] = useState("Team Pine");
+  const [sessionId, setSessionId] = useState<string>("");
+  const [teams, setTeams] = useState<string[]>(["Team 1"]);
+  const [newTeamInput, setNewTeamInput] = useState("");
+  const [playerName, setPlayerName] = useState("Team 1");
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
   const [completedDepts, setCompletedDepts] = useState<Set<string>>(new Set());
   const [selectedDept, setSelectedDept] = useState("");
@@ -70,15 +73,73 @@ export default function PlayPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [starting, setStarting] = useState(false);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let sid = sessionStorage.getItem("ep_session_id");
+    if (!sid) {
+      sid = `sess_${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem("ep_session_id", sid);
+    }
+    setSessionId(sid);
+    const savedTeams = sessionStorage.getItem("ep_teams");
+    if (savedTeams) {
+      try {
+        const parsed = JSON.parse(savedTeams);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setTeams(parsed);
+          setPlayerName(parsed[0]);
+        }
+      } catch {
+        // ignore invalid storage
+      }
+    }
+  }, []);
+
+  const syncTeams = (next: string[], active?: string) => {
+    setTeams(next);
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ep_teams", JSON.stringify(next));
+    }
+    if (active) setPlayerName(active);
+  };
+
+  const handleAddTeam = () => {
+    const clean = newTeamInput.trim();
+    if (!clean || teams.length >= 10 || teams.includes(clean)) return;
+    const next = [...teams, clean];
+    syncTeams(next, clean);
+    setNewTeamInput("");
+  };
+
+  const handleRemoveTeam = (name: string) => {
+    if (teams.length <= 1) return;
+    const next = teams.filter((t) => t !== name);
+    syncTeams(next, playerName === name ? next[0] : playerName);
+  };
+
+  const handleNewGameSession = () => {
+    const freshSid = `sess_${Math.random().toString(36).slice(2, 10)}`;
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ep_session_id", freshSid);
+      sessionStorage.setItem("ep_teams", JSON.stringify(["Team 1"]));
+    }
+    setSessionId(freshSid);
+    setTeams(["Team 1"]);
+    setPlayerName("Team 1");
+    setCompletedDepts(new Set());
+    setLeaderboard([]);
+  };
+
   const loadDepartments = useCallback(
     async (nameOverride?: string) => {
+      if (!sessionId) return;
       const pName = (nameOverride ?? playerName).trim() || "Guest Team";
       const [dRes, pRes] = await Promise.all([
         fetch("/api/departments").then((r) => r.json()),
         fetch("/api/progress", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ player_name: pName }),
+          body: JSON.stringify({ player_name: pName, session_id: sessionId }),
         })
           .then((r) => r.json())
           .catch(() => ({ completed_departments: [] })),
@@ -88,18 +149,22 @@ export default function PlayPage() {
       setCompletedDepts(new Set(pRes.completed_departments || []));
       setSelectedDept((prev) => (prev && avail.some((a) => a.name === prev) ? prev : avail[0]?.name || ""));
     },
-    [playerName]
+    [playerName, sessionId]
   );
 
   const loadLeaderboard = useCallback(async () => {
-    const res = await fetch("/api/leaderboard").then((r) => r.json());
+    if (!sessionId) return;
+    const res = await fetch(`/api/leaderboard?session_id=${encodeURIComponent(sessionId)}`).then((r) =>
+      r.json()
+    );
     setLeaderboard(res.leaderboard || []);
-  }, []);
+  }, [sessionId]);
 
   useEffect(() => {
+    if (!sessionId) return;
     loadDepartments();
     loadLeaderboard();
-  }, [loadDepartments, loadLeaderboard]);
+  }, [sessionId, loadDepartments, loadLeaderboard]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -134,6 +199,7 @@ export default function PlayPage() {
     setStarting(true);
     try {
       const payload: Record<string, unknown> = {
+        session_id: sessionId || "default",
         player_name: playerName.trim() || "Guest Team",
         department: dept,
         mode: roundMode,
@@ -313,22 +379,96 @@ export default function PlayPage() {
                   <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
                     Christmas Faculty Challenge
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSoundEnabled((s) => !s)}
-                    className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#6b665e] transition hover:bg-[#ece8df]"
-                  >
-                    Sound: {soundEnabled ? "ON" : "OFF"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleNewGameSession}
+                      className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#141413] transition hover:bg-[#ece8df]"
+                    >
+                      New Game Session
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSoundEnabled((s) => !s)}
+                      className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1 font-mono text-[0.7rem] text-[#6b665e] transition hover:bg-[#ece8df]"
+                    >
+                      Sound: {soundEnabled ? "ON" : "OFF"}
+                    </button>
+                  </div>
                 </div>
                 <h1 className="font-serif text-[1.85rem] leading-[1.08] tracking-tight text-[#141413] sm:text-[clamp(2rem,4vw,2.75rem)]">
                   Reveal one patch. <em className="italic text-[#1b7a4e]">Name the faculty.</em>
                 </h1>
                 <p className="mt-2 max-w-[64ch] text-sm text-[#6b665e] sm:text-[0.96rem]">
-                  Identify the faculty member from a hidden tile grid. Your{" "}
-                  <strong className="text-[#141413]">first tile flip is free</strong> (0 deduction); each
-                  additional clue deducts points.
+                  Add up to 10 teams for your session, flip a tile, and identify the faculty member. Your{" "}
+                  <strong className="text-[#141413]">first tile flip is free</strong> (0 deduction).
                 </p>
+
+                {/* Multi-Team Roster (Up to 10 Teams) */}
+                <div className="mt-4 rounded-2xl border border-[#141413]/10 bg-[#f7f5f0] p-3.5">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                      Session Teams ({teams.length} / 10)
+                    </span>
+                    <div className="flex w-full gap-1.5 sm:w-auto">
+                      <input
+                        type="text"
+                        value={newTeamInput}
+                        onChange={(e) => setNewTeamInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleAddTeam();
+                        }}
+                        placeholder="Add team name..."
+                        disabled={teams.length >= 10}
+                        className="min-w-0 flex-1 rounded-full border border-[#141413]/15 bg-white px-3 py-1.5 text-base outline-none focus:border-[#9a7b4f] sm:w-44 sm:text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddTeam}
+                        disabled={teams.length >= 10 || !newTeamInput.trim()}
+                        className="touch-manipulation shrink-0 rounded-full bg-[#141413] px-3.5 py-1.5 text-xs font-semibold text-[#f7f5f0] disabled:opacity-40"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {teams.map((t) => {
+                      const active = playerName === t;
+                      return (
+                        <div
+                          key={t}
+                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                            active
+                              ? "border-[#1b7a4e] bg-[#1b7a4e] text-white"
+                              : "border-[#141413]/15 bg-white text-[#141413]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlayerName(t);
+                              loadDepartments(t);
+                            }}
+                            className="touch-manipulation cursor-pointer bg-transparent p-0 text-inherit"
+                          >
+                            {t}
+                          </button>
+                          {teams.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTeam(t)}
+                              aria-label={`Remove ${t}`}
+                              className="ml-0.5 opacity-70 hover:opacity-100"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
                   <div>

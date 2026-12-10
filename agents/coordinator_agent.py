@@ -8,6 +8,7 @@ import os
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from agents.a2a_common import A2AClient, make_a2a_server
 
@@ -67,7 +68,9 @@ def build_coordinator_server(
                 send_json(handler, 200, {"departments": depts, "faculty": fac})
                 return True
             if path == "/api/leaderboard":
-                data = client.call(judge_url, "get_leaderboard")
+                qs = parse_qs(urlparse(raw_path).query)
+                sid = (qs.get("session_id") or [""])[0]
+                data = client.call(judge_url, "get_leaderboard", {"session_id": sid})
                 send_json(handler, 200, data)
                 return True
             if path == "/api/a2a/agents":

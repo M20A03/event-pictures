@@ -60,6 +60,7 @@ def init_db() -> None:
 
                 CREATE TABLE IF NOT EXISTS rounds (
                     id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL DEFAULT 'default',
                     player_name TEXT NOT NULL,
                     department TEXT NOT NULL,
                     faculty_id TEXT NOT NULL,
@@ -73,6 +74,9 @@ def init_db() -> None:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(rounds)").fetchall()}
+            if "session_id" not in cols:
+                conn.execute("ALTER TABLE rounds ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'")
             conn.commit()
         finally:
             conn.close()
