@@ -54,6 +54,7 @@ class TestEventPicturesA2A(unittest.TestCase):
         ]:
             requests.post(
                 f"{cls.base}/api/admin/faculty",
+                headers={"X-Admin-Pin": "2512"},
                 json={
                     "name": name,
                     "department": dept,
@@ -153,12 +154,12 @@ class TestEventPicturesA2A(unittest.TestCase):
             timeout=5,
         ).json()
         self.assertTrue(g2["correct"])
-        self.assertEqual(g2["score"], 90)
+        self.assertEqual(g2["score"], 100)  # 90 + 10 speed bonus (>=30s remaining)
         self.assertTrue(g2["full_photo_data_url"].startswith("data:image/png;base64,"))
 
         lb = requests.get(f"{self.base}/api/leaderboard", timeout=5).json()["leaderboard"]
         self.assertEqual(lb[0]["player_name"], "Team Holly")
-        self.assertEqual(lb[0]["score"], 90)
+        self.assertEqual(lb[0]["score"], 100)
 
     def test_04_admin_upload_and_5x5_slicing(self) -> None:
         sample_png = Path(self.tmp_dir.name) / "upload.png"
@@ -173,6 +174,7 @@ class TestEventPicturesA2A(unittest.TestCase):
         b64 = base64.b64encode(sample_png.read_bytes()).decode("ascii")
         up = requests.post(
             f"{self.base}/api/admin/faculty",
+            headers={"X-Admin-Pin": "2512"},
             json={
                 "name": "Dr. Test Faculty",
                 "department": "Physics",
@@ -210,7 +212,15 @@ class TestEventPicturesA2A(unittest.TestCase):
         ).json()
         self.assertIn("Computer Science", prog["completed_departments"])
 
-        reset = requests.post(f"{self.base}/api/admin/reset-leaderboard", json={}, timeout=5)
+        no_pin = requests.get(f"{self.base}/api/admin/overview", timeout=5)
+        self.assertEqual(no_pin.status_code, 401)
+
+        reset = requests.post(
+            f"{self.base}/api/admin/reset-leaderboard",
+            headers={"X-Admin-Pin": "2512"},
+            json={},
+            timeout=5,
+        )
         self.assertEqual(reset.status_code, 200)
         lb = requests.get(f"{self.base}/api/leaderboard", timeout=5).json()["leaderboard"]
         self.assertEqual(len(lb), 0)

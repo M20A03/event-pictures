@@ -69,6 +69,8 @@ def init_db() -> None:
                     guesses_used INTEGER NOT NULL DEFAULT 0,
                     score INTEGER NOT NULL DEFAULT 100,
                     status TEXT NOT NULL DEFAULT 'active',
+                    timer_started_at TEXT,
+                    duration_seconds INTEGER NOT NULL DEFAULT 90,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -77,6 +79,10 @@ def init_db() -> None:
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(rounds)").fetchall()}
             if "session_id" not in cols:
                 conn.execute("ALTER TABLE rounds ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'")
+            if "timer_started_at" not in cols:
+                conn.execute("ALTER TABLE rounds ADD COLUMN timer_started_at TEXT")
+            if "duration_seconds" not in cols:
+                conn.execute("ALTER TABLE rounds ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 90")
             conn.commit()
         finally:
             conn.close()

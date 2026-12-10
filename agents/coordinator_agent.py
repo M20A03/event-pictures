@@ -45,6 +45,14 @@ def build_coordinator_server(
         handler.wfile.write(raw)
         return True
 
+    def _check_admin_pin(handler: BaseHTTPRequestHandler) -> bool:
+        expected = os.environ.get("ADMIN_PIN", "2512")
+        provided = (handler.headers.get("X-Admin-Pin") or "").strip()
+        if provided != expected:
+            send_json(handler, 401, {"error": "Unauthorized: valid X-Admin-Pin required"})
+            return False
+        return True
+
     def extra_get(handler: BaseHTTPRequestHandler, raw_path: str) -> bool:
         path = raw_path.split("?", 1)[0]
         try:
@@ -63,6 +71,8 @@ def build_coordinator_server(
                 send_json(handler, 200, {"departments": public_depts})
                 return True
             if path == "/api/admin/overview":
+                if not _check_admin_pin(handler):
+                    return True
                 depts = client.call(catalog_url, "list_departments")["departments"]
                 fac = client.call(catalog_url, "list_faculty")["faculty"]
                 send_json(handler, 200, {"departments": depts, "faculty": fac})
@@ -108,12 +118,15 @@ def build_coordinator_server(
                     return True
                 send_json(handler, 200, {"ok": True})
                 return True
+            if path.startswith("/api/admin/") and not _check_admin_pin(handler):
+                return True
             route_map = {
                 "/api/round/start": (judge_url, "start_round"),
                 "/api/round/reveal": (judge_url, "reveal_tile"),
                 "/api/round/guess": (judge_url, "submit_guess"),
                 "/api/round/forfeit": (judge_url, "forfeit_round"),
                 "/api/round/delete": (judge_url, "delete_round"),
+                "/api/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/progress": (judge_url, "get_player_progress"),
                 "/api/admin/faculty": (catalog_url, "upsert_faculty"),
                 "/api/admin/faculty/delete": (catalog_url, "delete_faculty"),

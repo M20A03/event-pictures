@@ -74,12 +74,15 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
 
         return {
             "round_id": round_id,
+            "session_id": session_id,
             "player_name": player_name,
             "department": department,
             "mode": mode,
             "grid_size": grid_size,
             "total_tiles": grid_size * grid_size,
             "penalty_per_extra_tile": _penalty_per_extra_tile(grid_size),
+            "duration_seconds": 90,
+            "remaining_seconds": 90,
             "revealed_tiles": [],
             "guesses_used": 0,
             "can_guess": False,
@@ -88,10 +91,18 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "faculty_options": faculty_list,
         }
 
+    def _calc_remaining(timer_started_at: str | None, duration_seconds: int) -> int:
+        if not timer_started_at:
+            return duration_seconds
+        started = datetime.fromisoformat(timer_started_at)
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        return max(0, int(duration_seconds - elapsed))
+
     def reveal_tile(inp: dict[str, Any]) -> dict[str, Any]:
         round_id = (inp.get("round_id") or "").strip()
         tile_index = int(inp.get("tile_index", -1))
 
+        expired_faculty_id = None
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
@@ -104,28 +115,56 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 if tile_index < 0 or tile_index >= grid_size * grid_size:
                     raise ValueError("Invalid tile index")
 
-                revealed = json.loads(row["revealed_tiles"])
-                already = tile_index in revealed
-                score = int(row["score"])
-                deduction = 0
+                duration_seconds = int(row["duration_seconds"] or 90)
+                timer_started_at = row["timer_started_at"]
+                remaining = _calc_remaining(timer_started_at, duration_seconds)
+                if timer_started_at and remaining <= 0:
+                    conn.execute(
+                        "UPDATE rounds SET score = 0, status = 'expired', updated_at = ? WHERE id = ?",
+                        (_utc_now(), round_id),
+                    )
+                    conn.commit()
+                    expired_faculty_id = row["faculty_id"]
+                else:
+                    revealed = json.loads(row["revealed_tiles"])
+                    already = tile_index in revealed
+                    score = int(row["score"])
+                    deduction = 0
 
-                if not already:
-                    revealed.append(tile_index)
-                    # First clue/tile is free (0 deduction); subsequent reveals cost points
-                    if len(revealed) > 1:
-                        deduction = _penalty_per_extra_tile(grid_size)
-                        score = max(0, score - deduction)
+                    if not timer_started_at:
+                        timer_started_at = _utc_now()
+                        remaining = duration_seconds
+
+                    if not already:
+                        revealed.append(tile_index)
+                        # First clue/tile is free (0 deduction); subsequent reveals cost points
+                        if len(revealed) > 1:
+                            deduction = _penalty_per_extra_tile(grid_size)
+                            score = max(0, score - deduction)
 
                     conn.execute(
-                        "UPDATE rounds SET revealed_tiles = ?, score = ?, updated_at = ? WHERE id = ?",
-                        (json.dumps(revealed), score, _utc_now(), round_id),
+                        "UPDATE rounds SET revealed_tiles = ?, score = ?, timer_started_at = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(revealed), score, timer_started_at, _utc_now(), round_id),
                     )
                     conn.commit()
 
-                faculty_id = row["faculty_id"]
-                guesses_used = int(row["guesses_used"])
+                    faculty_id = row["faculty_id"]
+                    guesses_used = int(row["guesses_used"])
             finally:
                 conn.close()
+
+        if expired_faculty_id:
+            photo = client.call(catalog_url, "get_full_photo", {"faculty_id": expired_faculty_id})
+            fac_list = client.call(catalog_url, "list_faculty", {})["faculty"]
+            target_info = next((f for f in fac_list if f["id"] == expired_faculty_id), {})
+            return {
+                "round_id": round_id,
+                "status": "expired",
+                "score": 0,
+                "remaining_seconds": 0,
+                "full_photo_data_url": photo["data_url"],
+                "correct_faculty": target_info,
+            }
 
         tile_data = client.call(
             catalog_url,
@@ -147,6 +186,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "can_guess": len(revealed) > guesses_used,
             "deduction": deduction,
             "score": score,
+            "remaining_seconds": remaining,
             "hint_specialization": hint_specialization,
             "status": "active",
         }
@@ -155,6 +195,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         round_id = (inp.get("round_id") or "").strip()
         guessed_id = (inp.get("guessed_faculty_id") or "").strip()
 
+        expired_faculty_id = None
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
@@ -164,26 +205,54 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 if row["status"] != "active":
                     raise ValueError("Round is already finished")
 
-                revealed = json.loads(row["revealed_tiles"])
-                guesses_used = int(row["guesses_used"])
-                if len(revealed) == 0:
-                    raise ValueError("Reveal at least one tile before guessing")
-                if guesses_used >= len(revealed):
-                    raise ValueError("Flip another tile before making your next guess")
+                duration_seconds = int(row["duration_seconds"] or 90)
+                remaining = _calc_remaining(row["timer_started_at"], duration_seconds)
+                if row["timer_started_at"] and remaining <= 0:
+                    conn.execute(
+                        "UPDATE rounds SET score = 0, status = 'expired', updated_at = ? WHERE id = ?",
+                        (_utc_now(), round_id),
+                    )
+                    conn.commit()
+                    expired_faculty_id = row["faculty_id"]
+                else:
+                    revealed = json.loads(row["revealed_tiles"])
+                    guesses_used = int(row["guesses_used"])
+                    if len(revealed) == 0:
+                        raise ValueError("Reveal at least one tile before guessing")
+                    if guesses_used >= len(revealed):
+                        raise ValueError("Flip another tile before making your next guess")
 
-                guesses_used += 1
-                correct = guessed_id == row["faculty_id"]
-                new_status = "won" if correct else "active"
-                score = int(row["score"])
-                faculty_id = row["faculty_id"]
+                    guesses_used += 1
+                    correct = guessed_id == row["faculty_id"]
+                    new_status = "won" if correct else "active"
+                    score = int(row["score"])
+                    speed_bonus = 0
+                    if correct and remaining >= 30:
+                        speed_bonus = 10
+                        score += speed_bonus
+                    faculty_id = row["faculty_id"]
 
-                conn.execute(
-                    "UPDATE rounds SET guesses_used = ?, status = ?, updated_at = ? WHERE id = ?",
-                    (guesses_used, new_status, _utc_now(), round_id),
-                )
-                conn.commit()
+                    conn.execute(
+                        "UPDATE rounds SET guesses_used = ?, score = ?, status = ?, updated_at = ? WHERE id = ?",
+                        (guesses_used, score, new_status, _utc_now(), round_id),
+                    )
+                    conn.commit()
             finally:
                 conn.close()
+
+        if expired_faculty_id:
+            photo = client.call(catalog_url, "get_full_photo", {"faculty_id": expired_faculty_id})
+            fac_list = client.call(catalog_url, "list_faculty", {})["faculty"]
+            target_info = next((f for f in fac_list if f["id"] == expired_faculty_id), {})
+            return {
+                "round_id": round_id,
+                "correct": False,
+                "status": "expired",
+                "score": 0,
+                "remaining_seconds": 0,
+                "full_photo_data_url": photo["data_url"],
+                "correct_faculty": target_info,
+            }
 
         result: dict[str, Any] = {
             "round_id": round_id,
@@ -192,6 +261,8 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "revealed_count": len(revealed),
             "can_guess": (not correct) and (len(revealed) > guesses_used),
             "score": score,
+            "speed_bonus": speed_bonus,
+            "remaining_seconds": remaining,
             "status": new_status,
         }
         if correct:
@@ -292,11 +363,15 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             finally:
                 conn.close()
 
-    def reset_leaderboard(_: dict[str, Any]) -> dict[str, Any]:
+    def reset_leaderboard(inp: dict[str, Any]) -> dict[str, Any]:
+        session_id = (inp.get("session_id") or "").strip()
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
-                cur = conn.execute("DELETE FROM rounds")
+                if session_id:
+                    cur = conn.execute("DELETE FROM rounds WHERE session_id = ?", (session_id,))
+                else:
+                    cur = conn.execute("DELETE FROM rounds")
                 conn.commit()
                 return {"cleared_rounds": cur.rowcount}
             finally:

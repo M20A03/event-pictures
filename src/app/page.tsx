@@ -35,6 +35,8 @@ export default function PlayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [sessionId, setSessionId] = useState<string>("");
+  const [joinCodeInput, setJoinCodeInput] = useState<string>("");
+  const [copiedMsg, setCopiedMsg] = useState<string>("");
   const [teams, setTeams] = useState<string[]>(["Team 1"]);
   const [newTeamInput, setNewTeamInput] = useState("");
   const [playerName, setPlayerName] = useState("Team 1");
@@ -55,7 +57,8 @@ export default function PlayPage() {
   const [pendingTiles, setPendingTiles] = useState<Set<number>>(new Set());
   const [canGuess, setCanGuess] = useState(false);
   const [hintSpec, setHintSpec] = useState<string | null>(null);
-  const [status, setStatus] = useState<"idle" | "active" | "won" | "forfeited">("idle");
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(90);
+  const [status, setStatus] = useState<"idle" | "active" | "won" | "forfeited" | "expired">("idle");
 
   const [facultyOptions, setFacultyOptions] = useState<FacultyOption[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,14 +77,29 @@ export default function PlayPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [starting, setStarting] = useState(false);
 
+  function makeSessionCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
   useEffect(() => {
     if (typeof window === "undefined") return;
-    let sid = sessionStorage.getItem("ep_session_id");
+    const params = new URLSearchParams(window.location.search);
+    const urlCode = (params.get("session") || "").trim().toUpperCase();
+    let sid = urlCode || sessionStorage.getItem("ep_session_id") || "";
     if (!sid) {
-      sid = `sess_${Math.random().toString(36).slice(2, 10)}`;
-      sessionStorage.setItem("ep_session_id", sid);
+      sid = makeSessionCode();
+    }
+    sessionStorage.setItem("ep_session_id", sid);
+    if (urlCode !== sid) {
+      const nextUrl = `${window.location.pathname}?session=${encodeURIComponent(sid)}`;
+      window.history.replaceState({}, "", nextUrl);
     }
     setSessionId(sid);
+    setJoinCodeInput(sid);
+
     const savedTeams = sessionStorage.getItem("ep_teams");
     if (savedTeams) {
       try {
@@ -131,17 +149,57 @@ export default function PlayPage() {
     }
   };
 
+  const switchSessionCode = (code: string) => {
+    const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    if (!clean) return;
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ep_session_id", clean);
+      window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(clean)}`);
+    }
+    setSessionId(clean);
+    setJoinCodeInput(clean);
+    setCompletedDepts(new Set());
+    setLeaderboard([]);
+  };
+
   const handleNewGameSession = () => {
-    const freshSid = `sess_${Math.random().toString(36).slice(2, 10)}`;
+    const freshSid = makeSessionCode();
     if (typeof window !== "undefined") {
       sessionStorage.setItem("ep_session_id", freshSid);
       sessionStorage.setItem("ep_teams", JSON.stringify(["Team 1"]));
+      window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(freshSid)}`);
     }
     setSessionId(freshSid);
+    setJoinCodeInput(freshSid);
     setTeams(["Team 1"]);
     setPlayerName("Team 1");
     setCompletedDepts(new Set());
     setLeaderboard([]);
+  };
+
+  const handleCopyInvite = async () => {
+    if (typeof window === "undefined" || !sessionId) return;
+    const shareUrl = `${window.location.origin}/?session=${encodeURIComponent(sessionId)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedMsg("Link copied!");
+      setTimeout(() => setCopiedMsg(""), 2000);
+    } catch {
+      setCopiedMsg(shareUrl);
+    }
+  };
+
+  const handleClearSessionLeaderboard = async () => {
+    if (!sessionId) return;
+    const res = await fetch("/api/session/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId }),
+    });
+    if (res.ok) {
+      setLeaderboard([]);
+      setCompletedDepts(new Set());
+    }
   };
 
   const loadDepartments = useCallback(
@@ -239,6 +297,7 @@ export default function PlayPage() {
       setPendingTiles(new Set());
       setCanGuess(false);
       setHintSpec(null);
+      setRemainingSeconds(data.remaining_seconds ?? 90);
       setStatus("active");
       setFacultyOptions(data.faculty_options || []);
       setSearchQuery("");
@@ -278,9 +337,25 @@ export default function PlayPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Reveal failed");
 
+      if (data.status === "expired") {
+        setStatus("expired");
+        setScore(0);
+        setRemainingSeconds(0);
+        setResultInfo({
+          photoUrl: data.full_photo_data_url,
+          title: `Time's Up! ${data.correct_faculty.name}`,
+          meta: `${data.correct_faculty.designation} · ${activeDept} · 0 pts`,
+        });
+        setFeedback({ msg: `Time's up! Answer: ${data.correct_faculty.name}`, tone: "error" });
+        return;
+      }
+
       setRevealedTiles((prev) => ({ ...prev, [idx]: data.data_url }));
       setCanGuess(data.can_guess);
       setScore(data.score);
+      if (typeof data.remaining_seconds === "number") {
+        setRemainingSeconds(data.remaining_seconds);
+      }
       if (data.hint_specialization) {
         setHintSpec(data.hint_specialization);
       }
@@ -320,18 +395,32 @@ export default function PlayPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Guess failed");
 
+      if (data.status === "expired") {
+        setStatus("expired");
+        setScore(0);
+        setRemainingSeconds(0);
+        setResultInfo({
+          photoUrl: data.full_photo_data_url,
+          title: `Time's Up! ${data.correct_faculty.name}`,
+          meta: `${data.correct_faculty.designation} · ${activeDept} · 0 pts`,
+        });
+        setFeedback({ msg: `Time's up! Answer: ${data.correct_faculty.name}`, tone: "error" });
+        return;
+      }
+
       const facLabel = facultyOptions.find((f) => f.id === selectedFacultyId)?.name || "";
       if (data.correct) {
         setStatus("won");
         setScore(data.score);
         playWinSound(soundEnabled);
         launchConfetti();
-        setClueLog((prev) => [...prev, `Guessed ${facLabel} — CORRECT (${data.score} pts)`]);
+        const bonusNote = data.speed_bonus ? ` (incl. +${data.speed_bonus} speed bonus)` : "";
+        setClueLog((prev) => [...prev, `Guessed ${facLabel} — CORRECT (${data.score} pts${bonusNote})`]);
         const title = `Correct! ${data.correct_faculty.name}`;
         setResultInfo({
           photoUrl: data.full_photo_data_url,
           title,
-          meta: `${data.correct_faculty.designation} · ${activeDept} · Final Score: ${data.score} (${data.revealed_count} tiles)`,
+          meta: `${data.correct_faculty.designation} · ${activeDept} · Final Score: ${data.score}${bonusNote} (${data.revealed_count} tiles)`,
         });
         setFeedback({ msg: title, tone: "success" });
         loadLeaderboard();
@@ -373,7 +462,40 @@ export default function PlayPage() {
     }
   };
 
-  const revealedCount = Object.keys(revealedTiles).length + pendingTiles.size;
+  const revealedCount = Object.keys(revealedTiles).length;
+
+  useEffect(() => {
+    if (status !== "active" || revealedCount === 0) return;
+    if (remainingSeconds <= 0) {
+      handleForfeit();
+      return;
+    }
+    const timer = setInterval(() => {
+      setRemainingSeconds((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, revealedCount, remainingSeconds]);
+
+  const handleShareResult = async () => {
+    if (!resultInfo) return;
+    const text = `Event Pictures (${activeDept}): ${resultInfo.title} — ${resultInfo.meta} | Join session ${sessionId}`;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: "Event Pictures Result", text, url: window.location.href });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsg("Result copied!");
+      setTimeout(() => setCopiedMsg(""), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <>
@@ -417,6 +539,41 @@ export default function PlayPage() {
                   Add up to 10 teams for your session, flip a tile, and identify the faculty member. Your{" "}
                   <strong className="text-[#141413]">first tile flip is free</strong> (0 deduction).
                 </p>
+
+                {/* Shared Session Code & Invite Bar */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#9a7b4f]/25 bg-[#f4ebd8]/45 px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e]">
+                      Session Code:
+                    </span>
+                    <strong className="rounded-lg bg-white px-2.5 py-1 font-mono text-xs tracking-widest text-[#141413] border border-[#141413]/10">
+                      {sessionId || "..."}
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={handleCopyInvite}
+                      className="touch-manipulation rounded-full border border-[#141413]/15 bg-white px-3 py-1 text-xs font-medium text-[#141413] hover:bg-[#ece8df]"
+                    >
+                      {copiedMsg || "Copy Invite Link"}
+                    </button>
+                  </div>
+                  <div className="flex w-full items-center gap-1.5 sm:w-auto">
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Join code..."
+                      className="min-w-0 flex-1 rounded-full border border-[#141413]/15 bg-white px-3 py-1 font-mono text-base uppercase outline-none focus:border-[#9a7b4f] sm:w-28 sm:text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => switchSessionCode(joinCodeInput)}
+                      className="touch-manipulation shrink-0 rounded-full border border-[#141413]/15 bg-white px-3 py-1 text-xs font-semibold text-[#141413] hover:bg-[#ece8df]"
+                    >
+                      Join
+                    </button>
+                  </div>
+                </div>
 
                 {/* Multi-Team Roster (Up to 10 Teams) */}
                 <div className="mt-4 rounded-2xl border border-[#141413]/10 bg-[#f7f5f0] p-3.5">
@@ -583,6 +740,15 @@ export default function PlayPage() {
                     {activeDept}
                   </span>
                   <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold ${
+                        remainingSeconds <= 15
+                          ? "border-[#8f2d2d]/60 bg-[#8f2d2d]/30 text-[#ffb3b3]"
+                          : "border-[#d4af37]/30 bg-[#d4af37]/15 text-[#e7c96d]"
+                      }`}
+                    >
+                      {remainingSeconds}s
+                    </span>
                     <button
                       type="button"
                       onClick={() => setSoundEnabled((s) => !s)}
@@ -763,14 +929,23 @@ export default function PlayPage() {
                     <div className="w-full">
                       <h3 className="font-serif text-2xl text-[#141413]">{resultInfo.title}</h3>
                       <p className="mt-1 mb-3 text-sm text-[#6b665e]">{resultInfo.meta}</p>
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <MagneticButton
-                          wrapperClassName="w-full sm:w-auto"
-                          onClick={() => startRound(activeDept)}
-                          className="w-full rounded-full bg-[#1b7a4e] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#102a22] sm:w-auto sm:py-2"
+                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                        {roundMode === "random" && (
+                          <MagneticButton
+                            wrapperClassName="w-full sm:w-auto"
+                            onClick={() => startRound(activeDept)}
+                            className="w-full rounded-full bg-[#1b7a4e] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#102a22] sm:w-auto sm:py-2"
+                          >
+                            Next Person ({activeDept})
+                          </MagneticButton>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleShareResult}
+                          className="touch-manipulation rounded-full border border-[#9a7b4f]/40 bg-white px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#f4ebd8]"
                         >
-                          Next Person ({activeDept})
-                        </MagneticButton>
+                          {copiedMsg || "Share Result"}
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -779,7 +954,7 @@ export default function PlayPage() {
                           }}
                           className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
                         >
-                          Switch Dept
+                          {roundMode === "allotted" ? "Play Another Department" : "Switch Dept"}
                         </button>
                       </div>
                     </div>
@@ -803,15 +978,29 @@ export default function PlayPage() {
 
         {/* Leaderboard */}
         <SpotlightCard className="gsap-reveal mt-6 p-4 sm:mt-7 sm:p-7">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">Event Leaderboard</h2>
-            <button
-              type="button"
-              onClick={loadLeaderboard}
-              className="touch-manipulation rounded-full border border-[#141413]/15 px-3.5 py-1.5 text-xs font-medium text-[#141413] transition hover:bg-[#ece8df] sm:px-4 sm:text-sm"
-            >
-              Refresh
-            </button>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">Event Leaderboard</h2>
+              <p className="font-mono text-[0.68rem] text-[#6b665e]">
+                Shared Session: <strong>{sessionId || "..."}</strong>
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearSessionLeaderboard}
+                className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-3 py-1.5 text-xs font-medium text-[#8f2d2d] transition hover:bg-[#fbecec] sm:px-3.5 sm:text-sm"
+              >
+                Clear Session
+              </button>
+              <button
+                type="button"
+                onClick={loadLeaderboard}
+                className="touch-manipulation rounded-full border border-[#141413]/15 px-3.5 py-1.5 text-xs font-medium text-[#141413] transition hover:bg-[#ece8df] sm:px-4 sm:text-sm"
+              >
+                Refresh
+              </button>
+            </div>
           </div>
           <div className="-mx-2 overflow-x-auto px-2">
             <table className="w-full border-collapse text-xs sm:text-sm">

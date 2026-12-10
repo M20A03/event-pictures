@@ -37,12 +37,17 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const [unlocked, setUnlocked] = useState(false);
+  const [adminPin, setAdminPin] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
 
   useEffect(() => {
-    if (typeof window !== "undefined" && sessionStorage.getItem("ep_admin_ok") === "1") {
-      setUnlocked(true);
+    if (typeof window !== "undefined") {
+      const saved = sessionStorage.getItem("ep_admin_pin");
+      if (saved) {
+        setAdminPin(saved);
+        setUnlocked(true);
+      }
     }
   }, []);
 
@@ -54,7 +59,8 @@ export default function AdminPage() {
       body: JSON.stringify({ pin: pinInput }),
     });
     if (res.ok) {
-      sessionStorage.setItem("ep_admin_ok", "1");
+      sessionStorage.setItem("ep_admin_pin", pinInput);
+      setAdminPin(pinInput);
       setUnlocked(true);
     } else {
       setPinError("Incorrect Admin PIN.");
@@ -62,7 +68,10 @@ export default function AdminPage() {
   };
 
   const loadOverview = useCallback(async () => {
-    const res = await fetch("/api/admin/overview").then((r) => r.json());
+    if (!adminPin) return;
+    const res = await fetch("/api/admin/overview", {
+      headers: { "X-Admin-Pin": adminPin },
+    }).then((r) => r.json());
     const depts: DepartmentRow[] = res.departments || [];
     const facs: FacultyRow[] = res.faculty || [];
     setDepartments(depts);
@@ -106,7 +115,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/admin/faculty", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
         body: JSON.stringify({
           name,
           department,
@@ -143,7 +152,7 @@ export default function AdminPage() {
     if (!draft) return;
     const res = await fetch("/api/admin/allot", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
       body: JSON.stringify({
         department: deptName,
         target_faculty_id: draft.targetId,
@@ -159,7 +168,7 @@ export default function AdminPage() {
   const handleDeleteFaculty = async (fac: FacultyRow) => {
     const res = await fetch("/api/admin/faculty/delete", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
       body: JSON.stringify({ faculty_id: fac.id }),
     });
     if (res.ok) {
@@ -171,7 +180,7 @@ export default function AdminPage() {
   const handleResetLeaderboard = async () => {
     const res = await fetch("/api/admin/reset-leaderboard", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
       body: "{}",
     });
     if (res.ok) {
@@ -204,7 +213,7 @@ export default function AdminPage() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") verifyPin();
               }}
-              placeholder="Enter PIN (default: 2512)"
+              placeholder="Enter Admin PIN"
               className="mt-5 w-full rounded-xl border border-[#141413]/15 bg-[#f7f5f0] px-4 py-3 text-center font-mono text-base tracking-[0.2em] outline-none focus:border-[#9a7b4f] focus:bg-white"
             />
             {pinError && <p className="mt-2 text-xs font-medium text-[#8f2d2d]">{pinError}</p>}
