@@ -7,9 +7,9 @@
   --color-taupe: #6b665e;
   --color-bronze: #9a7b4f;
   --color-emerald: #1b7a4e;
-  --font-sans: var(--font-sans), system-ui, sans-serif;
-  --font-serif: var(--font-serif), Georgia, serif;
-  --font-mono: var(--font-mono), monospace;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-mono: "JetBrains Mono", monospace;
 }
 
 @layer base {
