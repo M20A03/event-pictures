@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Event Pictures — Faculty Grid Challenge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,23 +14,23 @@
     <div class="topbar-inner">
       <div class="brand">
         <a href="/" class="brand-title">Event Pictures</a>
-        <span class="brand-sub">Christmas Edition</span>
+        <span class="brand-sub">Christ Yeshwanthpur</span>
       </div>
       <nav class="nav-links">
         <a href="/" class="nav-link active">Play</a>
-        <a href="/admin" class="nav-link">Admin &amp; Upload</a>
-        <button id="a2aBtn" class="nav-link" type="button">A2A Agents</button>
+        <a href="/admin" class="nav-link">Admin</a>
       </nav>
     </div>
   </header>
 
   <main class="container">
     <!-- Setup Screen -->
-    <section id="setupCard" class="card">
-      <h1>Identify the Faculty Member</h1>
+    <section id="setupCard" class="card spotlight-card">
+      <div class="hero-eyebrow">Christmas Faculty Challenge</div>
+      <h1>Reveal one patch. <em>Name the faculty.</em></h1>
       <p class="lead">
-        One mystery faculty portrait is allotted per department. Your <strong>first tile flip is free</strong> (0 deduction).
-        Each extra tile reveals more of the portrait at a point cost.
+        Each department has one allotted mystery portrait. Your <strong>first tile flip is free</strong> (0 deduction);
+        each additional clue deducts points.
       </p>
 
       <div class="setup-grid">
@@ -48,10 +51,10 @@
           </select>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button id="startBtn" class="btn btn-primary" style="flex: 1;" type="button">
+          <button id="startBtn" class="btn btn-primary magnetic-btn" style="flex: 1;" type="button">
             Start Round
           </button>
-          <button id="randomDeptBtn" class="btn btn-outline" type="button" title="Pick a random unplayed department">
+          <button id="randomDeptBtn" class="btn btn-outline magnetic-btn" type="button" title="Pick a random unplayed department">
             Random
           </button>
         </div>
@@ -59,7 +62,7 @@
     </section>
 
     <!-- Active Game Screen -->
-    <section id="gameSection" class="game-layout hidden" style="margin-top: 22px;">
+    <section id="gameSection" class="game-layout hidden" style="margin-top: 24px;">
       <div class="board-wrap">
         <div class="board-header">
           <span id="boardDeptLabel" class="badge">Department</span>
@@ -68,7 +71,7 @@
         <div id="tileGrid" class="tile-grid"></div>
       </div>
 
-      <div class="card">
+      <div class="card spotlight-card">
         <div class="stats-row">
           <div class="stat-box">
             <div class="stat-label">Score</div>
@@ -79,7 +82,7 @@
             <div id="revealedVal" class="stat-val">0 / 16</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Next Flip Cost</div>
+            <div class="stat-label">Next Flip</div>
             <div id="nextCostVal" class="stat-val">Free</div>
           </div>
         </div>
@@ -98,32 +101,32 @@
             <select id="facultySelect"></select>
           </div>
           <div class="guess-actions">
-            <button id="guessBtn" class="btn btn-gold" type="button" disabled>Submit Guess</button>
+            <button id="guessBtn" class="btn btn-gold magnetic-btn" type="button" disabled>Submit Guess</button>
             <button id="forfeitBtn" class="btn btn-outline" type="button">Reveal Answer</button>
             <button id="backBtn" class="btn btn-outline" type="button">Change Dept</button>
           </div>
         </div>
 
         <div id="resultBanner" class="result-banner hidden">
-          <img id="resultImg" src="" alt="Faculty portrait" />
+          <img id="resultImg" class="animate-clockwise-open" src="" alt="Faculty portrait" />
           <div>
-            <h3 id="resultTitle" style="margin-bottom: 4px;"></h3>
-            <p id="resultMeta" class="lead" style="margin: 0 0 10px;"></p>
-            <button id="playAgainBtn" class="btn btn-primary" type="button">Play Another Department</button>
+            <h3 id="resultTitle" style="margin-bottom: 4px; font-size: 1.5rem;"></h3>
+            <p id="resultMeta" class="lead" style="margin: 0 0 12px;"></p>
+            <button id="playAgainBtn" class="btn btn-primary magnetic-btn" type="button">Play Another Department</button>
           </div>
         </div>
 
         <div style="margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px;">
           <div class="stat-label" style="margin-bottom: 6px;">Clue &amp; Guess Ledger</div>
-          <ul id="clueLog" style="margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted);"></ul>
+          <ul id="clueLog" style="margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--taupe);"></ul>
         </div>
       </div>
     </section>
 
     <!-- Leaderboard -->
-    <section class="card" style="margin-top: 28px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-        <h2 style="margin: 0;">Event Leaderboard</h2>
+    <section class="card spotlight-card" style="margin-top: 28px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="margin: 0; font-size: 1.65rem;">Event Leaderboard</h2>
         <button id="refreshLbBtn" class="btn btn-outline" type="button">Refresh</button>
       </div>
       <div class="table-wrap">
@@ -139,25 +142,14 @@
             </tr>
           </thead>
           <tbody id="leaderboardBody">
-            <tr><td colspan="6" style="color: var(--muted);">No completed rounds yet.</td></tr>
+            <tr><td colspan="6" style="color: var(--taupe);">No completed rounds yet.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
   </main>
 
-  <!-- A2A Topology Modal -->
-  <div id="a2aModal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 style="margin: 0;">A2A Agent Topology (Live Cards)</h2>
-        <button id="closeA2aBtn" class="btn btn-outline" type="button">Close</button>
-      </div>
-      <p class="lead">Decoupled Agent-to-Agent services communicating via JSON-RPC 2.0 (<code>/.well-known/agent.json</code> + <code>/a2a</code>).</p>
-      <div id="a2aList" style="display: grid; gap: 12px; margin-top: 14px;"></div>
-    </div>
-  </div>
-
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

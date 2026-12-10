@@ -5,6 +5,7 @@ const state = {
   totalTiles: 16,
   penaltyPerExtra: 10,
   revealed: new Set(),
+  pendingTiles: new Set(),
   canGuess: false,
   status: "idle",
   facultyOptions: [],
@@ -18,7 +19,6 @@ const els = {
   gridOverride: document.getElementById("gridOverride"),
   startBtn: document.getElementById("startBtn"),
   randomDeptBtn: document.getElementById("randomDeptBtn"),
-  clueLog: document.getElementById("clueLog"),
   boardDeptLabel: document.getElementById("boardDeptLabel"),
   boardGridLabel: document.getElementById("boardGridLabel"),
   tileGrid: document.getElementById("tileGrid"),
@@ -37,13 +37,62 @@ const els = {
   resultTitle: document.getElementById("resultTitle"),
   resultMeta: document.getElementById("resultMeta"),
   playAgainBtn: document.getElementById("playAgainBtn"),
+  clueLog: document.getElementById("clueLog"),
   leaderboardBody: document.getElementById("leaderboardBody"),
   refreshLbBtn: document.getElementById("refreshLbBtn"),
-  a2aBtn: document.getElementById("a2aBtn"),
-  a2aModal: document.getElementById("a2aModal"),
-  closeA2aBtn: document.getElementById("closeA2aBtn"),
-  a2aList: document.getElementById("a2aList"),
 };
+
+// Adlure-inspired SpotlightCard + MagneticButton micro-interactions (rAF-throttled, zero lag)
+function initInteractiveEffects() {
+  const isTouch = window.matchMedia("(pointer: coarse)").matches;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (isTouch || reduced) return;
+
+  document.querySelectorAll(".spotlight-card").forEach((card) => {
+    let raf = 0;
+    card.addEventListener("mousemove", (e) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+        card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+        card.style.setProperty("--spot-opacity", "1");
+        raf = 0;
+      });
+    });
+    card.addEventListener("mouseleave", () => {
+      card.style.setProperty("--spot-opacity", "0");
+    });
+  });
+
+  document.querySelectorAll(".magnetic-btn").forEach((btn) => {
+    let raf = 0;
+    btn.addEventListener("mousemove", (e) => {
+      if (btn.disabled || raf) return;
+      raf = requestAnimationFrame(() => {
+        const rect = btn.getBoundingClientRect();
+        const x = (e.clientX - rect.left - rect.width / 2) * 0.18;
+        const y = (e.clientY - rect.top - rect.height / 2) * 0.18;
+        btn.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        raf = 0;
+      });
+    });
+    btn.addEventListener("mouseleave", () => {
+      btn.style.transform = "translate3d(0, 0, 0)";
+    });
+  });
+
+  if (window.gsap) {
+    window.gsap.from(".card", {
+      y: 14,
+      opacity: 0,
+      duration: 0.5,
+      stagger: 0.08,
+      ease: "power2.out",
+      clearProps: "transform,opacity",
+    });
+  }
+}
 
 async function apiGet(url) {
   const res = await fetch(url);
@@ -68,25 +117,32 @@ function setFeedback(msg, type = "neutral") {
   els.feedbackBox.className = "feedback" + (type !== "neutral" ? ` ${type}` : "");
 }
 
+function addLog(text) {
+  const li = document.createElement("li");
+  li.textContent = text;
+  els.clueLog.appendChild(li);
+}
+
 function renderFacultyOptions(filterText = "") {
   const q = filterText.trim().toLowerCase();
   const filtered = state.facultyOptions.filter(
     (f) => f.name.toLowerCase().includes(q) || f.designation.toLowerCase().includes(q)
   );
-  els.facultySelect.innerHTML = "";
+  const frag = document.createDocumentFragment();
   if (filtered.length === 0) {
     const opt = document.createElement("option");
     opt.value = "";
     opt.textContent = "No matching faculty";
-    els.facultySelect.appendChild(opt);
-    return;
+    frag.appendChild(opt);
+  } else {
+    for (const f of filtered) {
+      const opt = document.createElement("option");
+      opt.value = f.id;
+      opt.textContent = `${f.name} — ${f.designation}`;
+      frag.appendChild(opt);
+    }
   }
-  for (const f of filtered) {
-    const opt = document.createElement("option");
-    opt.value = f.id;
-    opt.textContent = `${f.name} — ${f.designation}`;
-    els.facultySelect.appendChild(opt);
-  }
+  els.facultySelect.replaceChildren(frag);
 }
 
 function updateStats(score) {
@@ -98,7 +154,7 @@ function updateStats(score) {
 
 function buildGrid(gridSize) {
   els.tileGrid.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
-  els.tileGrid.innerHTML = "";
+  const frag = document.createDocumentFragment();
   const total = gridSize * gridSize;
   for (let i = 0; i < total; i++) {
     const btn = document.createElement("button");
@@ -108,21 +164,18 @@ function buildGrid(gridSize) {
     btn.setAttribute("aria-label", `Tile ${i + 1}`);
     btn.innerHTML = `
       <span class="tile-face tile-front">${i + 1}</span>
-      <span class="tile-face tile-back"><img alt="Revealed tile ${i + 1}" /></span>
+      <span class="tile-face tile-back"><img alt="Revealed tile ${i + 1}" decoding="async" /></span>
     `;
     btn.addEventListener("click", () => onTileClick(i, btn));
-    els.tileGrid.appendChild(btn);
+    frag.appendChild(btn);
   }
-}
-
-function addLog(text) {
-  const li = document.createElement("li");
-  li.textContent = text;
-  els.clueLog.appendChild(li);
+  els.tileGrid.replaceChildren(frag);
 }
 
 async function onTileClick(idx, btn) {
-  if (state.status !== "active" || state.revealed.has(idx)) return;
+  if (state.status !== "active" || state.revealed.has(idx) || state.pendingTiles.has(idx)) return;
+  state.pendingTiles.add(idx);
+  btn.classList.add("loading");
   try {
     const data = await apiPost("/api/round/reveal", {
       round_id: state.roundId,
@@ -132,6 +185,7 @@ async function onTileClick(idx, btn) {
     state.canGuess = data.can_guess;
     const img = btn.querySelector(".tile-back img");
     img.src = data.data_url;
+    btn.classList.remove("loading");
     btn.classList.add("revealed");
     updateStats(data.score);
 
@@ -143,7 +197,10 @@ async function onTileClick(idx, btn) {
       setFeedback(`Tile #${idx + 1} revealed (-${data.deduction} pts). You may submit a guess now.`);
     }
   } catch (err) {
+    btn.classList.remove("loading");
     setFeedback(err.message, "error");
+  } finally {
+    state.pendingTiles.delete(idx);
   }
 }
 
@@ -158,6 +215,7 @@ async function onStartRound() {
   if (override === "4" || override === "5") {
     payload.grid_size = Number(override);
   }
+  els.startBtn.disabled = true;
   try {
     const data = await apiPost("/api/round/start", payload);
     state.roundId = data.round_id;
@@ -166,6 +224,7 @@ async function onStartRound() {
     state.totalTiles = data.total_tiles;
     state.penaltyPerExtra = data.penalty_per_extra_tile;
     state.revealed = new Set();
+    state.pendingTiles.clear();
     state.canGuess = false;
     state.status = "active";
     state.facultyOptions = data.faculty_options;
@@ -185,12 +244,15 @@ async function onStartRound() {
     setFeedback("Flip any tile to begin. Your first clue has no deduction.");
   } catch (err) {
     alert(err.message);
+  } finally {
+    els.startBtn.disabled = false;
   }
 }
 
 async function onSubmitGuess() {
   const guessedId = els.facultySelect.value;
   if (!guessedId || state.status !== "active") return;
+  els.guessBtn.disabled = true;
   try {
     const data = await apiPost("/api/round/guess", {
       round_id: state.roundId,
@@ -202,7 +264,7 @@ async function onSubmitGuess() {
     const selectedLabel = els.facultySelect.options[els.facultySelect.selectedIndex]?.textContent || "";
     if (data.correct) {
       state.status = "won";
-      addLog(`Guessed ${selectedLabel} — CORRECT (+${data.score} pts)`);
+      addLog(`Guessed ${selectedLabel} — CORRECT (${data.score} pts)`);
       showResult(
         data.full_photo_data_url,
         `Correct! ${data.correct_faculty.name}`,
@@ -240,6 +302,9 @@ async function onForfeit() {
 }
 
 function showResult(imgUrl, title, meta, tone) {
+  els.resultImg.classList.remove("animate-clockwise-open");
+  void els.resultImg.offsetWidth;
+  els.resultImg.classList.add("animate-clockwise-open");
   els.resultImg.src = imgUrl;
   els.resultTitle.textContent = title;
   els.resultMeta.textContent = meta;
@@ -263,13 +328,14 @@ async function loadDepartments() {
     apiPost("/api/progress", { player_name: player }).catch(() => ({ completed_departments: [] })),
   ]);
   const completed = new Set(prog.completed_departments || []);
-  els.deptSelect.innerHTML = "";
+  const frag = document.createDocumentFragment();
   availableDepartments = data.departments.filter((d) => d.has_target);
   if (availableDepartments.length === 0) {
     const opt = document.createElement("option");
     opt.value = "";
     opt.textContent = "No departments allotted — configure in Admin";
-    els.deptSelect.appendChild(opt);
+    frag.appendChild(opt);
+    els.deptSelect.replaceChildren(frag);
     els.startBtn.disabled = true;
     els.randomDeptBtn.disabled = true;
     return;
@@ -282,8 +348,9 @@ async function loadDepartments() {
     opt.dataset.completed = completed.has(d.name) ? "1" : "0";
     const tag = completed.has(d.name) ? " [Completed]" : "";
     opt.textContent = `${d.name} (${d.grid_size}×${d.grid_size}, ${d.faculty_count} faculty)${tag}`;
-    els.deptSelect.appendChild(opt);
+    frag.appendChild(opt);
   }
+  els.deptSelect.replaceChildren(frag);
 }
 
 function pickRandomDepartment() {
@@ -301,7 +368,7 @@ async function loadLeaderboard() {
   const rows = data.leaderboard || [];
   if (rows.length === 0) {
     els.leaderboardBody.innerHTML =
-      '<tr><td colspan="6" style="color: var(--muted);">No completed rounds yet.</td></tr>';
+      '<tr><td colspan="6" style="color: var(--taupe);">No completed rounds yet.</td></tr>';
     return;
   }
   els.leaderboardBody.innerHTML = rows
@@ -327,30 +394,7 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-async function openA2aModal() {
-  els.a2aModal.classList.remove("hidden");
-  els.a2aList.innerHTML = "<p>Querying /.well-known/agent.json cards...</p>";
-  try {
-    const data = await apiGet("/api/a2a/agents");
-    els.a2aList.innerHTML = data.agents
-      .map(
-        (a) => `
-      <div class="stat-box">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong>${escapeHtml(a.name)}</strong>
-          <span class="badge">${escapeHtml(a.protocol)}</span>
-        </div>
-        <div style="font-size:0.86rem; color:var(--muted); margin:4px 0 8px;">${escapeHtml(a.description)}</div>
-        <div style="font-size:0.8rem;"><strong>URL:</strong> <code>${escapeHtml(a.url)}</code></div>
-        <div style="font-size:0.8rem; margin-top:4px;"><strong>Skills:</strong> ${a.skills.map((s) => `<code>${escapeHtml(s.id)}</code>`).join(", ")}</div>
-      </div>`
-      )
-      .join("");
-  } catch (err) {
-    els.a2aList.innerHTML = `<div class="feedback error">${escapeHtml(err.message)}</div>`;
-  }
-}
-
+let searchTimer = 0;
 els.startBtn.addEventListener("click", onStartRound);
 els.randomDeptBtn.addEventListener("click", pickRandomDepartment);
 els.playerName.addEventListener("change", loadDepartments);
@@ -360,12 +404,14 @@ els.backBtn.addEventListener("click", returnToSetup);
 els.playAgainBtn.addEventListener("click", returnToSetup);
 els.refreshLbBtn.addEventListener("click", loadLeaderboard);
 els.facultySearch.addEventListener("input", (e) => {
-  renderFacultyOptions(e.target.value);
-  updateStats(Number(els.scoreVal.textContent));
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    renderFacultyOptions(e.target.value);
+    updateStats(Number(els.scoreVal.textContent));
+  }, 80);
 });
 els.facultySelect.addEventListener("change", () => updateStats(Number(els.scoreVal.textContent)));
-els.a2aBtn.addEventListener("click", openA2aModal);
-els.closeA2aBtn.addEventListener("click", () => els.a2aModal.classList.add("hidden"));
 
+initInteractiveEffects();
 loadDepartments();
 loadLeaderboard();
