@@ -5,6 +5,6 @@
   "outputDirectory": "web",
   "rewrites": [
     { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/api/:path*", "destination": "https://YOUR_RAILWAY_APP.up.railway.app/api/:path*" }
+    { "source": "/api/:path*", "destination": "https://event-pictures-production.up.railway.app/api/:path*" }
   ]
 }
