@@ -238,7 +238,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 if session_id:
                     rows = conn.execute(
                         """
-                        SELECT player_name, department, grid_size, score,
+                        SELECT id AS round_id, player_name, department, grid_size, score,
                                json_array_length(revealed_tiles) AS tiles_used,
                                updated_at
                         FROM rounds
@@ -251,7 +251,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 else:
                     rows = conn.execute(
                         """
-                        SELECT player_name, department, grid_size, score,
+                        SELECT id AS round_id, player_name, department, grid_size, score,
                                json_array_length(revealed_tiles) AS tiles_used,
                                updated_at
                         FROM rounds
@@ -302,6 +302,19 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             finally:
                 conn.close()
 
+    def delete_round(inp: dict[str, Any]) -> dict[str, Any]:
+        round_id = (inp.get("round_id") or "").strip()
+        if not round_id:
+            raise ValueError("round_id is required")
+        with _ROUND_LOCK:
+            conn = _get_conn()
+            try:
+                cur = conn.execute("DELETE FROM rounds WHERE id = ?", (round_id,))
+                conn.commit()
+                return {"deleted_round": round_id, "count": cur.rowcount}
+            finally:
+                conn.close()
+
     return {
         "start_round": start_round,
         "reveal_tile": reveal_tile,
@@ -310,6 +323,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         "get_leaderboard": get_leaderboard,
         "get_player_progress": get_player_progress,
         "reset_leaderboard": reset_leaderboard,
+        "delete_round": delete_round,
     }
 
 
@@ -330,6 +344,7 @@ def build_judge_server(host: str = "127.0.0.1", port: int = 8002, catalog_url: s
             {"id": "get_leaderboard", "name": "Get Event Leaderboard"},
             {"id": "get_player_progress", "name": "Get Player Department Progress"},
             {"id": "reset_leaderboard", "name": "Reset Event Rounds"},
+            {"id": "delete_round", "name": "Remove Round Entry"},
         ],
     }
     return make_a2a_server(host, port, card, make_judge_skills(catalog_url))

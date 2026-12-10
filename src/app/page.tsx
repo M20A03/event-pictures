@@ -23,6 +23,7 @@ interface FacultyOption {
 }
 
 interface LeaderboardRow {
+  round_id?: string;
   player_name: string;
   department: string;
   grid_size: number;
@@ -112,9 +113,22 @@ export default function PlayPage() {
   };
 
   const handleRemoveTeam = (name: string) => {
-    if (teams.length <= 1) return;
-    const next = teams.filter((t) => t !== name);
+    const remaining = teams.filter((t) => t !== name);
+    const next = remaining.length > 0 ? remaining : ["Team 1"];
     syncTeams(next, playerName === name ? next[0] : playerName);
+  };
+
+  const handleDeleteLeaderboardRow = async (roundIdToDelete?: string) => {
+    if (!roundIdToDelete) return;
+    const res = await fetch("/api/round/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ round_id: roundIdToDelete }),
+    });
+    if (res.ok) {
+      loadLeaderboard();
+      loadDepartments();
+    }
   };
 
   const handleNewGameSession = () => {
@@ -454,12 +468,12 @@ export default function PlayPage() {
                           >
                             {t}
                           </button>
-                          {teams.length > 1 && (
+                          {(teams.length > 1 || t !== "Team 1") && (
                             <button
                               type="button"
                               onClick={() => handleRemoveTeam(t)}
                               aria-label={`Remove ${t}`}
-                              className="ml-0.5 opacity-70 hover:opacity-100"
+                              className="ml-0.5 opacity-75 hover:opacity-100"
                             >
                               ×
                             </button>
@@ -809,18 +823,19 @@ export default function PlayPage() {
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Grid</th>
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Tiles</th>
                   <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Score</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {leaderboard.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-4 text-[#6b665e]">
+                    <td colSpan={7} className="px-3 py-4 text-[#6b665e]">
                       No completed rounds yet.
                     </td>
                   </tr>
                 ) : (
                   leaderboard.map((row, idx) => (
-                    <tr key={`${row.player_name}-${row.department}-${idx}`} className="border-b border-[#141413]/10">
+                    <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#141413]/10">
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
                         {idx === 0 ? (
                           <span className="rounded-full bg-[#d4af37]/20 px-2 py-0.5 text-xs font-semibold text-[#8c6b10]">
@@ -846,6 +861,15 @@ export default function PlayPage() {
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{row.tiles_used}</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 font-mono font-semibold text-[#1b7a4e] sm:px-3">
                         {row.score}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLeaderboardRow(row.round_id)}
+                          className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-2.5 py-0.5 text-xs font-medium text-[#8f2d2d] hover:bg-[#fbecec]"
+                        >
+                          Remove
+                        </button>
                       </td>
                     </tr>
                   ))
