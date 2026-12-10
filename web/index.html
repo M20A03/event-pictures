@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Pictures — Faculty Grid Challenge</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <a href="/" class="brand-title">Event Pictures</a>
+        <span class="brand-sub">Christmas Edition</span>
+      </div>
+      <nav class="nav-links">
+        <a href="/" class="nav-link active">Play</a>
+        <a href="/admin" class="nav-link">Admin &amp; Upload</a>
+        <button id="a2aBtn" class="nav-link" type="button">A2A Agents</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Setup Screen -->
+    <section id="setupCard" class="card">
+      <h1>Identify the Faculty Member</h1>
+      <p class="lead">
+        One mystery faculty portrait is allotted per department. Your <strong>first tile flip is free</strong> (0 deduction).
+        Each extra tile reveals more of the portrait at a point cost.
+      </p>
+
+      <div class="setup-grid">
+        <div class="field">
+          <label for="playerName">Team / Player Name</label>
+          <input id="playerName" type="text" placeholder="e.g., Team Pine" value="Team Pine" />
+        </div>
+        <div class="field">
+          <label for="deptSelect">Department</label>
+          <select id="deptSelect"></select>
+        </div>
+        <div class="field">
+          <label for="gridOverride">Grid Size</label>
+          <select id="gridOverride">
+            <option value="default">Department Default</option>
+            <option value="4">4 × 4 (16 Tiles, -10/extra)</option>
+            <option value="5">5 × 5 (25 Tiles, -8/extra)</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="startBtn" class="btn btn-primary" style="flex: 1;" type="button">
+            Start Round
+          </button>
+          <button id="randomDeptBtn" class="btn btn-outline" type="button" title="Pick a random unplayed department">
+            Random
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Game Screen -->
+    <section id="gameSection" class="game-layout hidden" style="margin-top: 22px;">
+      <div class="board-wrap">
+        <div class="board-header">
+          <span id="boardDeptLabel" class="badge">Department</span>
+          <span id="boardGridLabel">4 × 4 Grid</span>
+        </div>
+        <div id="tileGrid" class="tile-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-label">Score</div>
+            <div id="scoreVal" class="stat-val">100</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Tiles Flipped</div>
+            <div id="revealedVal" class="stat-val">0 / 16</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Next Flip Cost</div>
+            <div id="nextCostVal" class="stat-val">Free</div>
+          </div>
+        </div>
+
+        <div id="feedbackBox" class="feedback">
+          Flip any tile to begin. Your first clue has no deduction.
+        </div>
+
+        <div id="guessControls">
+          <div class="field">
+            <label for="facultySearch">Filter Faculty Name</label>
+            <input id="facultySearch" type="text" placeholder="Type to filter department faculty..." />
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="facultySelect">Select Faculty Member</label>
+            <select id="facultySelect"></select>
+          </div>
+          <div class="guess-actions">
+            <button id="guessBtn" class="btn btn-gold" type="button" disabled>Submit Guess</button>
+            <button id="forfeitBtn" class="btn btn-outline" type="button">Reveal Answer</button>
+            <button id="backBtn" class="btn btn-outline" type="button">Change Dept</button>
+          </div>
+        </div>
+
+        <div id="resultBanner" class="result-banner hidden">
+          <img id="resultImg" src="" alt="Faculty portrait" />
+          <div>
+            <h3 id="resultTitle" style="margin-bottom: 4px;"></h3>
+            <p id="resultMeta" class="lead" style="margin: 0 0 10px;"></p>
+            <button id="playAgainBtn" class="btn btn-primary" type="button">Play Another Department</button>
+          </div>
+        </div>
+
+        <div style="margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px;">
+          <div class="stat-label" style="margin-bottom: 6px;">Clue &amp; Guess Ledger</div>
+          <ul id="clueLog" style="margin: 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted);"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Leaderboard -->
+    <section class="card" style="margin-top: 28px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h2 style="margin: 0;">Event Leaderboard</h2>
+        <button id="refreshLbBtn" class="btn btn-outline" type="button">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player / Team</th>
+              <th>Department</th>
+              <th>Grid</th>
+              <th>Tiles Used</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody">
+            <tr><td colspan="6" style="color: var(--muted);">No completed rounds yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- A2A Topology Modal -->
+  <div id="a2aModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="margin: 0;">A2A Agent Topology (Live Cards)</h2>
+        <button id="closeA2aBtn" class="btn btn-outline" type="button">Close</button>
+      </div>
+      <p class="lead">Decoupled Agent-to-Agent services communicating via JSON-RPC 2.0 (<code>/.well-known/agent.json</code> + <code>/a2a</code>).</p>
+      <div id="a2aList" style="display: grid; gap: 12px; margin-top: 14px;"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
