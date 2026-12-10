@@ -6,7 +6,7 @@ RUN apt-get update \
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir requests pydantic
+RUN pip install --no-cache-dir requests pydantic pillow
 
 COPY agents ./agents
 COPY web ./web

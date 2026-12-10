@@ -81,6 +81,36 @@ def init_db() -> None:
 def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = "center") -> Path:
     """Standardize photo to 600x600 square PNG and slice into 4x4 and 5x5 tile grids."""
     std_path = PHOTOS_DIR / f"{faculty_id}.png"
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(src_path) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            w, h = im.size
+            side = min(w, h)
+            left = (w - side) // 2
+            if crop_focus == "top":
+                top = 0
+            elif crop_focus == "bottom":
+                top = h - side
+            else:
+                top = (h - side) // 2
+            square = im.crop((left, top, left + side, top + side)).resize((600, 600), Image.Resampling.LANCZOS)
+            square.save(std_path, format="PNG")
+            for grid_size in (4, 5):
+                tile_px = 600 // grid_size
+                out_dir = TILES_DIR / faculty_id / str(grid_size)
+                out_dir.mkdir(parents=True, exist_ok=True)
+                for row in range(grid_size):
+                    for col in range(grid_size):
+                        idx = row * grid_size + col
+                        x = col * tile_px
+                        y = row * tile_px
+                        square.crop((x, y, x + tile_px, y + tile_px)).save(out_dir / f"tile_{idx}.png", format="PNG")
+        return std_path
+    except ImportError:
+        pass
+
     if crop_focus == "top":
         crop_expr = "crop=min(iw\\,ih):min(iw\\,ih):(iw-min(iw\\,ih))/2:0,scale=600:600"
     elif crop_focus == "bottom":
@@ -91,6 +121,8 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
         [
             "ffmpeg",
             "-y",
+            "-threads",
+            "1",
             "-loglevel",
             "error",
             "-i",
@@ -108,7 +140,7 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
         total = grid_size * grid_size
         split_labels = "".join(f"[s{i}]" for i in range(total))
         filters = [f"[0:v]split={total}{split_labels}"]
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(std_path)]
+        cmd = ["ffmpeg", "-y", "-threads", "1", "-loglevel", "error", "-i", str(std_path)]
         maps: list[str] = []
         for row in range(grid_size):
             for col in range(grid_size):
@@ -116,7 +148,7 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
                 x = col * tile_px
                 y = row * tile_px
                 filters.append(f"[s{idx}]crop={tile_px}:{tile_px}:{x}:{y}[o{idx}]")
-                maps.extend(["-map", f"[o{idx}]", "-frames:v", "1", str(out_dir / f"tile_{idx}.png")])
+                maps.extend(["-map", f"[o{idx}]", "-threads", "1", "-frames:v", "1", str(out_dir / f"tile_{idx}.png")])
         cmd.extend(["-filter_complex", ";".join(filters), *maps])
         subprocess.run(cmd, check=True)
     return std_path
