@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 interface MagneticButtonProps {
   children: React.ReactNode;
   className?: string;
+  wrapperClassName?: string;
   onClick?: () => void;
   disabled?: boolean;
   type?: "button" | "submit";
@@ -14,6 +15,7 @@ interface MagneticButtonProps {
 export function MagneticButton({
   children,
   className = "",
+  wrapperClassName = "",
   onClick,
   disabled = false,
   type = "button",
@@ -51,14 +53,14 @@ export function MagneticButton({
             ? "transform 0.4s cubic-bezier(0.22, 1, 0.36, 1)"
             : "none",
       }}
-      className="inline-block"
+      className={`inline-block ${wrapperClassName}`}
     >
       <button
         type={type}
         onClick={onClick}
         disabled={disabled}
         title={title}
-        className={className}
+        className={`touch-manipulation ${className}`}
       >
         {children}
       </button>

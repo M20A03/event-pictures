@@ -162,20 +162,20 @@ export default function AdminPage() {
   return (
     <>
       <Navbar />
-      <main className="mx-auto grid max-w-[1180px] gap-6 px-6 py-8 pb-16">
-        <SpotlightCard className="p-7">
-          <div className="mb-1 font-mono text-[0.74rem] uppercase tracking-[0.14em] text-[#9a7b4f]">
+      <main className="mx-auto grid max-w-[1180px] gap-5 px-3.5 py-5 pb-12 sm:gap-6 sm:px-6 sm:py-8 sm:pb-16">
+        <SpotlightCard className="p-4 sm:p-7">
+          <div className="mb-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
             Faculty Media Pipeline
           </div>
-          <h1 className="font-serif text-[2.2rem] text-[#141413]">Upload Faculty Photo</h1>
+          <h1 className="font-serif text-[1.85rem] text-[#141413] sm:text-[2.2rem]">Upload Faculty Photo</h1>
           <p className="mt-1 text-sm text-[#6b665e]">
             Upload a file or paste an image URL. Photos are standardized to 1:1 square and sliced
             server-side into 4×4 and 5×5 grids.
           </p>
 
-          <div className="mt-5 grid grid-cols-1 items-start gap-7 lg:grid-cols-[1fr_260px]">
+          <div className="mt-5 grid grid-cols-1 items-start gap-6 sm:gap-7 lg:grid-cols-[1fr_260px]">
             <div className="grid gap-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
                 <div>
                   <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
                     Faculty Name
@@ -185,7 +185,7 @@ export default function AdminPage() {
                     value={facName}
                     onChange={(e) => setFacName(e.target.value)}
                     placeholder="e.g., Dr. Kavita Sharma"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   />
                 </div>
                 <div>
@@ -198,7 +198,7 @@ export default function AdminPage() {
                     value={facDept}
                     onChange={(e) => setFacDept(e.target.value)}
                     placeholder="e.g., Computer Science"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   />
                   <datalist id="deptSuggestions">
                     {departments.map((d) => (
@@ -214,7 +214,7 @@ export default function AdminPage() {
                     type="text"
                     value={facDesig}
                     onChange={(e) => setFacDesig(e.target.value)}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   />
                 </div>
                 <div>
@@ -224,7 +224,7 @@ export default function AdminPage() {
                   <select
                     value={facGrid}
                     onChange={(e) => setFacGrid(Number(e.target.value))}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   >
                     <option value={4}>4 × 4 (16 Tiles)</option>
                     <option value={5}>5 × 5 (25 Tiles)</option>
@@ -232,7 +232,7 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                 <div>
                   <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
                     Photo File
@@ -253,7 +253,7 @@ export default function AdminPage() {
                     value={facUrl}
                     onChange={(e) => setFacUrl(e.target.value)}
                     placeholder="https://example.com/photo.jpg"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   />
                 </div>
                 <div>
@@ -263,7 +263,7 @@ export default function AdminPage() {
                   <select
                     value={cropFocus}
                     onChange={(e) => setCropFocus(e.target.value as "center" | "top" | "bottom")}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-sm outline-none focus:border-[#9a7b4f] focus:bg-white"
+                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
                   >
                     <option value="top">Top (Best for Portraits)</option>
                     <option value="center">Center</option>
@@ -283,9 +283,10 @@ export default function AdminPage() {
 
               <div>
                 <MagneticButton
+                  wrapperClassName="w-full sm:w-auto"
                   onClick={handleUpload}
                   disabled={uploading}
-                  className="rounded-full bg-[#141413] px-5 py-2.5 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22] disabled:opacity-45"
+                  className="w-full rounded-full bg-[#141413] px-5 py-3 text-sm font-semibold text-[#f7f5f0] transition hover:bg-[#102a22] disabled:opacity-45 sm:w-auto sm:py-2.5"
                 >
                   {uploading ? "Slicing..." : "Save & Slice Photo"}
                 </MagneticButton>
@@ -304,11 +305,11 @@ export default function AdminPage() {
               )}
             </div>
 
-            <div>
-              <div className="mb-1.5 font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
+            <div className="mx-auto lg:mx-0">
+              <div className="mb-1.5 text-center font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e] lg:text-left">
                 1:1 Grid Preview
               </div>
-              <div className="relative h-[260px] w-[260px] overflow-hidden rounded-2xl border border-[#141413]/15 bg-[#ece8df]">
+              <div className="relative h-[220px] w-[220px] overflow-hidden rounded-2xl border border-[#141413]/15 bg-[#ece8df] sm:h-[260px] sm:w-[260px]">
                 {previewSrc && (
                   <img
                     src={previewSrc}
@@ -330,10 +331,10 @@ export default function AdminPage() {
           </div>
         </SpotlightCard>
 
-        <SpotlightCard className="p-7">
+        <SpotlightCard className="p-4 sm:p-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-serif text-[1.65rem] text-[#141413]">
+              <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">
                 Department Mystery Allotments
               </h2>
               <p className="text-sm text-[#6b665e]">
@@ -343,20 +344,20 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={handleResetLeaderboard}
-              className="rounded-full border border-[#141413]/15 px-4 py-2 text-sm font-semibold text-[#141413] transition hover:bg-[#ece8df]"
+              className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2 text-xs font-semibold text-[#141413] transition hover:bg-[#ece8df] sm:text-sm"
             >
               Reset Event Leaderboard
             </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="-mx-2 overflow-x-auto px-2">
+            <table className="w-full border-collapse text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                  <th className="px-3 py-2.5">Department</th>
-                  <th className="px-3 py-2.5">Faculty</th>
-                  <th className="px-3 py-2.5">Allotted Mystery Target</th>
-                  <th className="px-3 py-2.5">Grid Size</th>
-                  <th className="px-3 py-2.5">Action</th>
+                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.72rem]">
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Faculty</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Allotted Mystery Target</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Grid</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -365,9 +366,9 @@ export default function AdminPage() {
                   const draft = allotmentDraft[d.name] || { targetId: "", gridSize: 4 };
                   return (
                     <tr key={d.name} className="border-b border-[#141413]/10">
-                      <td className="px-3 py-2.5 font-semibold">{d.name}</td>
-                      <td className="px-3 py-2.5 font-mono">{d.faculty_count}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold sm:px-3">{d.name}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{d.faculty_count}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
                         <select
                           value={draft.targetId}
                           onChange={(e) =>
@@ -376,7 +377,7 @@ export default function AdminPage() {
                               [d.name]: { ...draft, targetId: e.target.value },
                             }))
                           }
-                          className="rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-1.5 text-sm"
+                          className="max-w-[200px] rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-1.5 text-xs sm:max-w-none sm:text-sm"
                         >
                           {deptFac.map((f) => (
                             <option key={f.id} value={f.id}>
@@ -385,7 +386,7 @@ export default function AdminPage() {
                           ))}
                         </select>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
                         <select
                           value={draft.gridSize}
                           onChange={(e) =>
@@ -394,19 +395,19 @@ export default function AdminPage() {
                               [d.name]: { ...draft, gridSize: Number(e.target.value) },
                             }))
                           }
-                          className="rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-1.5 text-sm"
+                          className="rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2 py-1.5 text-xs sm:px-2.5 sm:text-sm"
                         >
                           <option value={4}>4 × 4</option>
                           <option value={5}>5 × 5</option>
                         </select>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
                         <button
                           type="button"
                           onClick={() => handleSaveAllotment(d.name)}
-                          className="rounded-full border border-[#141413]/15 px-3.5 py-1.5 text-xs font-semibold hover:bg-[#ece8df]"
+                          className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1.5 text-xs font-semibold hover:bg-[#ece8df]"
                         >
-                          Save Allotment
+                          Save
                         </button>
                       </td>
                     </tr>
@@ -417,34 +418,34 @@ export default function AdminPage() {
           </div>
         </SpotlightCard>
 
-        <SpotlightCard className="p-7">
-          <h2 className="font-serif text-[1.65rem] text-[#141413]">
+        <SpotlightCard className="p-4 sm:p-7">
+          <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">
             Faculty Roster ({faculty.length})
           </h2>
           <p className="mb-3 text-sm text-[#6b665e]">
             All uploaded faculty members across Yeshwanthpur Campus departments.
           </p>
-          <div className="max-h-[420px] overflow-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="-mx-2 max-h-[420px] overflow-auto px-2">
+            <table className="w-full border-collapse text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                  <th className="px-3 py-2.5">Name</th>
-                  <th className="px-3 py-2.5">Department</th>
-                  <th className="px-3 py-2.5">Specialization</th>
-                  <th className="px-3 py-2.5">Action</th>
+                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.72rem]">
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Name</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Specialization</th>
+                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {faculty.map((f) => (
                   <tr key={f.id} className="border-b border-[#141413]/10">
-                    <td className="px-3 py-2 font-semibold">{f.name}</td>
-                    <td className="px-3 py-2">{f.department}</td>
-                    <td className="px-3 py-2 text-[#6b665e]">{f.designation}</td>
-                    <td className="px-3 py-2">
+                    <td className="whitespace-nowrap px-2.5 py-2 font-semibold sm:px-3">{f.name}</td>
+                    <td className="whitespace-nowrap px-2.5 py-2 sm:px-3">{f.department}</td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-[#6b665e] sm:px-3">{f.designation}</td>
+                    <td className="whitespace-nowrap px-2.5 py-2 sm:px-3">
                       <button
                         type="button"
                         onClick={() => handleDeleteFaculty(f)}
-                        className="rounded-full border border-[#8f2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8f2d2d] hover:bg-[#fbecec]"
+                        className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8f2d2d] hover:bg-[#fbecec]"
                       >
                         Delete
                       </button>
