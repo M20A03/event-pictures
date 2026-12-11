@@ -76,6 +76,7 @@ export default function PlayPage() {
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [starting, setStarting] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
 
   function makeSessionCode() {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -237,6 +238,14 @@ export default function PlayPage() {
     loadDepartments();
     loadLeaderboard();
   }, [sessionId, loadDepartments, loadLeaderboard]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const poll = setInterval(() => {
+      loadLeaderboard();
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [sessionId, loadLeaderboard]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -566,6 +575,13 @@ export default function PlayPage() {
                     >
                       {copiedMsg || "Copy Invite Link"}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowQrModal(true)}
+                      className="touch-manipulation rounded-full border border-[#a67c37]/40 bg-[#fffdf8] px-3 py-1 text-xs font-medium text-[#7a5820] transition hover:bg-[#f6efe0]"
+                    >
+                      Show QR
+                    </button>
                   </div>
                   <div className="flex w-full items-center gap-1.5 sm:w-auto">
                     <input
@@ -690,28 +706,50 @@ export default function PlayPage() {
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Grid Size
                     </label>
-                    <select
-                      value={gridOverride}
-                      onChange={(e) => setGridOverride(e.target.value)}
-                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
-                    >
-                      <option value="default">Department Default</option>
-                      <option value="4">4 × 4 (16 Tiles, -10/extra)</option>
-                      <option value="5">5 × 5 (25 Tiles, -8/extra)</option>
-                    </select>
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#123528]/12 bg-[#f6f2e9] p-1">
+                      {[
+                        { val: "default", label: "Auto" },
+                        { val: "4", label: "4×4" },
+                        { val: "5", label: "5×5" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => setGridOverride(opt.val)}
+                          className={`touch-manipulation rounded-lg py-2 font-mono text-xs font-semibold transition ${
+                            gridOverride === opt.val
+                              ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
+                              : "text-[#656057] hover:text-[#131614]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Selection Mode
                     </label>
-                    <select
-                      value={roundMode}
-                      onChange={(e) => setRoundMode(e.target.value as "random" | "allotted")}
-                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
-                    >
-                      <option value="random">Rotate Random Faculty</option>
-                      <option value="allotted">Official Allotted Target</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#123528]/12 bg-[#f6f2e9] p-1">
+                      {[
+                        { val: "random", label: "Random" },
+                        { val: "allotted", label: "Allotted" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => setRoundMode(opt.val as "random" | "allotted")}
+                          className={`touch-manipulation rounded-lg py-2 text-xs font-semibold transition ${
+                            roundMode === opt.val
+                              ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
+                              : "text-[#656057] hover:text-[#131614]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <MagneticButton
@@ -998,7 +1036,13 @@ export default function PlayPage() {
         <SpotlightCard className="gsap-reveal mt-6 p-4 sm:mt-7 sm:p-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-serif text-2xl text-[#131614] sm:text-[1.7rem]">Event Leaderboard</h2>
+              <div className="flex items-center gap-2.5">
+                <h2 className="font-serif text-2xl text-[#131614] sm:text-[1.7rem]">Event Leaderboard</h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-2.5 py-0.5 font-mono text-[0.65rem] font-medium text-[#123528]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1b7a4e]" />
+                  Live
+                </span>
+              </div>
               <p className="font-mono text-[0.68rem] text-[#656057]">
                 Shared Session: <strong className="text-[#123528]">{sessionId || "..."}</strong>
               </p>
@@ -1086,6 +1130,46 @@ export default function PlayPage() {
           </div>
         </SpotlightCard>
       </main>
+
+      {showQrModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#123528]/45 p-4 backdrop-blur-xs"
+          onClick={() => setShowQrModal(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-[22px] border border-[#a67c37]/40 bg-[#fffdf8] p-6 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="inline-flex rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-0.5 font-mono text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#123528]">
+              Scan to Join Session
+            </span>
+            <h3 className="mt-2 font-serif text-2xl text-[#131614]">
+              Code: <span className="font-mono tracking-wider text-[#123528]">{sessionId}</span>
+            </h3>
+            <div className="mx-auto my-4 flex h-56 w-56 items-center justify-center rounded-2xl border border-[#123528]/12 bg-[#fffdf8] p-2">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&color=123528&bgcolor=fffdf8&data=${encodeURIComponent(
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/?session=${sessionId}`
+                    : `https://event-pictures.vercel.app/?session=${sessionId}`
+                )}`}
+                alt={`QR code for session ${sessionId}`}
+                className="h-full w-full rounded-xl object-contain"
+              />
+            </div>
+            <p className="mb-4 text-xs text-[#656057]">
+              Teams scanning this QR code will automatically join your shared leaderboard.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(false)}
+              className="touch-manipulation w-full rounded-full bg-[#123528] px-4 py-2.5 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
