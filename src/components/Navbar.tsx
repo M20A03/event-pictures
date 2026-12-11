@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 export function Navbar() {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith("/admin");
+  const isHost = pathname?.startsWith("/host");
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#123528]/10 bg-[#f6f2e9]/90 backdrop-blur-md">
@@ -33,8 +34,8 @@ export function Navbar() {
         <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href="/"
-            className={`touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
-              !isAdmin
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+              !isAdmin && !isHost
                 ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
                 : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
             }`}
@@ -42,8 +43,18 @@ export function Navbar() {
             Play
           </Link>
           <Link
+            href="/host"
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+              isHost
+                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
+                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
+            }`}
+          >
+            Host
+          </Link>
+          <Link
             href="/admin"
-            className={`touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
               isAdmin
                 ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
                 : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"

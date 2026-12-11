@@ -6,30 +6,11 @@ import gsap from "gsap";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
+import { Leaderboard } from "@/components/leaderboard/Leaderboard";
+import { QRCodeModal } from "@/components/session/QRCodeModal";
+import { HowToPlayModal } from "@/components/game/HowToPlayModal";
 import { launchConfetti, playFlipSound, playWinSound, playWrongSound } from "@/lib/gameEffects";
-
-interface DepartmentInfo {
-  name: string;
-  grid_size: number;
-  faculty_count: number;
-  has_target: boolean;
-}
-
-interface FacultyOption {
-  id: string;
-  name: string;
-  department: string;
-  designation: string;
-}
-
-interface LeaderboardRow {
-  round_id?: string;
-  player_name: string;
-  department: string;
-  grid_size: number;
-  tiles_used: number;
-  score: number;
-}
+import type { DepartmentInfo, FacultyOption, LeaderboardRow } from "@/lib/types";
 
 export default function PlayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -77,131 +58,217 @@ export default function PlayPage() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [starting, setStarting] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [hostView, setHostView] = useState(false);
+  const [sessionError, setSessionError] = useState("");
 
-  function makeFallbackCode() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let out = "";
-    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-    return out;
-  }
-
-  const requestRailwaySessionCode = async (): Promise<string> => {
-    try {
-      const res = await fetch("/api/session/new", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.session_id) return String(data.session_id).toUpperCase();
-      }
-    } catch {
-      // fallback only if backend unreachable
+  const requestRailwaySessionCode = async (): Promise<{ session_id: string; teams: string[] }> => {
+    const res = await fetch("/api/session/new", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.session_id) {
+      throw new Error(data?.error || "Unable to create session on backend");
     }
-    return makeFallbackCode();
+    return {
+      session_id: String(data.session_id).toUpperCase(),
+      teams: Array.isArray(data.teams) && data.teams.length > 0 ? data.teams : ["Team 1"],
+    };
   };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
     const initSession = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const urlCode = (params.get("session") || "").trim().toUpperCase();
-      const storedCode = sessionStorage.getItem("ep_session_id") || "";
-      const sid = urlCode || storedCode || (await requestRailwaySessionCode());
-      if (cancelled) return;
-      sessionStorage.setItem("ep_session_id", sid);
-      if (urlCode !== sid) {
-        const nextUrl = `${window.location.pathname}?session=${encodeURIComponent(sid)}`;
-        window.history.replaceState({}, "", nextUrl);
+      setSessionError("");
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlCode = (params.get("session") || "").trim().toUpperCase();
+        const storedCode = sessionStorage.getItem("ep_session_id") || "";
+        const targetCode = urlCode || storedCode;
+
+        let sid = "";
+        let serverTeams: string[] = ["Team 1"];
+
+        if (targetCode) {
+          const joinRes = await fetch("/api/session/join", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: targetCode }),
+          });
+          const joinData = await joinRes.json().catch(() => ({}));
+          if (joinRes.ok && joinData?.session_id) {
+            sid = String(joinData.session_id).toUpperCase();
+            serverTeams = Array.isArray(joinData.teams) && joinData.teams.length > 0 ? joinData.teams : ["Team 1"];
+          } else if (urlCode) {
+            throw new Error(joinData?.error || `Session "${urlCode}" is invalid or expired.`);
+          } else {
+            const created = await requestRailwaySessionCode();
+            sid = created.session_id;
+            serverTeams = created.teams;
+          }
+        } else {
+          const created = await requestRailwaySessionCode();
+          sid = created.session_id;
+          serverTeams = created.teams;
+        }
+
+        if (cancelled) return;
+        sessionStorage.setItem("ep_session_id", sid);
+        if (urlCode !== sid) {
+          const nextUrl = `${window.location.pathname}?session=${encodeURIComponent(sid)}`;
+          window.history.replaceState({}, "", nextUrl);
+        }
+        setSessionId(sid);
+        setJoinCodeInput(sid);
+        setTeams(serverTeams);
+        setPlayerName((prev) => (serverTeams.includes(prev) ? prev : serverTeams[0]));
+
+        // Recover active round if participant refreshed mid-game
+        const savedRoundId = sessionStorage.getItem("ep_active_round_id");
+        if (savedRoundId) {
+          const stRes = await fetch(
+            `/api/round/state?round_id=${encodeURIComponent(savedRoundId)}&session_id=${encodeURIComponent(sid)}`
+          );
+          if (stRes.ok) {
+            const st = await stRes.json();
+            if (!cancelled && st?.round_id) {
+              setRoundId(st.round_id);
+              setActiveDept(st.department);
+              setPlayerName(st.player_name);
+              setGridSize(st.grid_size);
+              setPenaltyPerExtra(st.penalty_per_extra_tile);
+              setScore(st.score);
+              setRemainingSeconds(st.remaining_seconds ?? 90);
+              setCanGuess(Boolean(st.can_guess));
+              setHintSpec(st.hint_specialization || null);
+              setFacultyOptions(st.faculty_options || []);
+              const tileMap: Record<number, string> = {};
+              for (const t of st.revealed_tiles || []) {
+                tileMap[t.tile_index] = t.data_url;
+              }
+              setRevealedTiles(tileMap);
+              if (st.status === "won" || st.status === "forfeited" || st.status === "expired") {
+                setStatus(st.status);
+                if (st.correct_faculty && st.full_photo_data_url) {
+                  setResultInfo({
+                    photoUrl: st.full_photo_data_url,
+                    title: st.status === "won" ? `Correct! ${st.correct_faculty.name}` : `Answer: ${st.correct_faculty.name}`,
+                    meta: `${st.correct_faculty.designation} · ${st.department} · Final Score: ${st.score}`,
+                  });
+                }
+              } else {
+                setStatus("active");
+                setFeedback({ msg: "Round restored from server.", tone: "neutral" });
+              }
+            }
+          } else {
+            sessionStorage.removeItem("ep_active_round_id");
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSessionError(err instanceof Error ? err.message : "Failed to initialize session");
+        }
       }
-      setSessionId(sid);
-      setJoinCodeInput(sid);
     };
     initSession();
-
-    const savedTeams = sessionStorage.getItem("ep_teams");
-    if (savedTeams) {
-      try {
-        const parsed = JSON.parse(savedTeams);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setTeams(parsed);
-          setPlayerName(parsed[0]);
-        }
-      } catch {
-        // ignore invalid storage
-      }
-    }
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const syncTeams = (next: string[], active?: string) => {
-    setTeams(next);
-    if (typeof window !== "undefined") {
-      sessionStorage.setItem("ep_teams", JSON.stringify(next));
-    }
-    if (active) setPlayerName(active);
-  };
-
-  const handleAddTeam = () => {
+  const handleAddTeam = async () => {
     const clean = newTeamInput.trim();
-    if (!clean || teams.length >= 10 || teams.includes(clean)) return;
-    const next = [...teams, clean];
-    syncTeams(next, clean);
-    setNewTeamInput("");
-  };
-
-  const handleRemoveTeam = (name: string) => {
-    const remaining = teams.filter((t) => t !== name);
-    const next = remaining.length > 0 ? remaining : ["Team 1"];
-    syncTeams(next, playerName === name ? next[0] : playerName);
-  };
-
-  const handleDeleteLeaderboardRow = async (roundIdToDelete?: string) => {
-    if (!roundIdToDelete) return;
-    const res = await fetch("/api/round/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ round_id: roundIdToDelete }),
-    });
-    if (res.ok) {
-      loadLeaderboard();
-      loadDepartments();
+    if (!clean || !sessionId || teams.length >= 10) return;
+    setSessionError("");
+    try {
+      const res = await fetch("/api/session/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, action: "add", team_name: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add team");
+      setTeams(data.teams || []);
+      setPlayerName(clean);
+      setNewTeamInput("");
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Failed to add team");
     }
   };
 
-  const switchSessionCode = (code: string) => {
+  const handleRemoveTeam = async (name: string) => {
+    if (!sessionId) return;
+    setSessionError("");
+    try {
+      const res = await fetch("/api/session/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, action: "remove", team_name: name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to remove team");
+      const next: string[] = data.teams || ["Team 1"];
+      setTeams(next);
+      if (playerName === name) setPlayerName(next[0]);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Failed to remove team");
+    }
+  };
+
+  const switchSessionCode = async (code: string) => {
     const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     if (!clean) return;
-    if (typeof window !== "undefined") {
-      sessionStorage.setItem("ep_session_id", clean);
-      window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(clean)}`);
+    setSessionError("");
+    try {
+      const res = await fetch("/api/session/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Session not found or expired");
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ep_session_id", clean);
+        sessionStorage.removeItem("ep_active_round_id");
+        window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(clean)}`);
+      }
+      const nextTeams: string[] = data.teams || ["Team 1"];
+      setSessionId(clean);
+      setJoinCodeInput(clean);
+      setTeams(nextTeams);
+      setPlayerName(nextTeams[0]);
+      setCompletedDepts(new Set());
+      setLeaderboard([]);
+      setCopiedMsg(`Joined ${clean}`);
+      setTimeout(() => setCopiedMsg(""), 2000);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Failed to join session");
     }
-    setSessionId(clean);
-    setJoinCodeInput(clean);
-    setCompletedDepts(new Set());
-    setLeaderboard([]);
-    setCopiedMsg(`Joined ${clean}`);
-    setTimeout(() => setCopiedMsg(""), 2000);
   };
 
   const handleNewGameSession = async () => {
-    const freshSid = await requestRailwaySessionCode();
-    if (typeof window !== "undefined") {
-      sessionStorage.setItem("ep_session_id", freshSid);
-      sessionStorage.setItem("ep_teams", JSON.stringify(["Team 1"]));
-      window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(freshSid)}`);
+    setSessionError("");
+    try {
+      const created = await requestRailwaySessionCode();
+      const freshSid = created.session_id;
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ep_session_id", freshSid);
+        sessionStorage.removeItem("ep_active_round_id");
+        window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(freshSid)}`);
+      }
+      setSessionId(freshSid);
+      setJoinCodeInput(freshSid);
+      setTeams(created.teams);
+      setPlayerName(created.teams[0]);
+      setCompletedDepts(new Set());
+      setLeaderboard([]);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : "Failed to create new session");
     }
-    setSessionId(freshSid);
-    setJoinCodeInput(freshSid);
-    setTeams(["Team 1"]);
-    setPlayerName("Team 1");
-    setCompletedDepts(new Set());
-    setLeaderboard([]);
   };
 
   const handleCopyInvite = async () => {
@@ -213,19 +280,6 @@ export default function PlayPage() {
       setTimeout(() => setCopiedMsg(""), 2000);
     } catch {
       setCopiedMsg(shareUrl);
-    }
-  };
-
-  const handleClearSessionLeaderboard = async () => {
-    if (!sessionId) return;
-    const res = await fetch("/api/session/reset", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: sessionId }),
-    });
-    if (res.ok) {
-      setLeaderboard([]);
-      setCompletedDepts(new Set());
     }
   };
 
@@ -327,6 +381,9 @@ export default function PlayPage() {
       setGridSize(data.grid_size);
       setTotalTiles(data.total_tiles);
       setPenaltyPerExtra(data.penalty_per_extra_tile);
+      if (typeof window !== "undefined" && data.round_id) {
+        sessionStorage.setItem("ep_active_round_id", data.round_id);
+      }
       setScore(data.score);
       setRevealedTiles({});
       setPendingTiles(new Set());
@@ -387,6 +444,9 @@ export default function PlayPage() {
 
       setRevealedTiles((prev) => ({ ...prev, [idx]: data.data_url }));
       setCanGuess(data.can_guess);
+      if (typeof window !== "undefined" && data.round_id) {
+        sessionStorage.setItem("ep_active_round_id", data.round_id);
+      }
       setScore(data.score);
       if (typeof data.remaining_seconds === "number") {
         setRemainingSeconds(data.remaining_seconds);
@@ -446,7 +506,10 @@ export default function PlayPage() {
       const facLabel = facultyOptions.find((f) => f.id === selectedFacultyId)?.name || "";
       if (data.correct) {
         setStatus("won");
-        setScore(data.score);
+        if (typeof window !== "undefined" && data.round_id) {
+        sessionStorage.setItem("ep_active_round_id", data.round_id);
+      }
+      setScore(data.score);
         playWinSound(soundEnabled);
         launchConfetti();
         const bonusNote = data.speed_bonus ? ` (incl. +${data.speed_bonus} speed bonus)` : "";
@@ -626,6 +689,13 @@ export default function PlayPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      onClick={() => setShowHowToPlay(true)}
+                      className="touch-manipulation rounded-full border border-[#a67c37]/35 bg-[#f6efe0] px-3 py-1 font-mono text-[0.7rem] font-medium text-[#7a5820] transition hover:bg-[#efe4cc]"
+                    >
+                      How to Play
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleNewGameSession}
                       className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.7rem] font-medium text-[#131614] transition hover:bg-[#ebe4d5]"
                     >
@@ -657,6 +727,12 @@ export default function PlayPage() {
                     90s Clock · +10 Speed Bonus (≥30s left)
                   </span>
                 </div>
+
+                {sessionError && (
+                  <div className="mt-3 rounded-xl border border-[#8c2d2d]/30 bg-[#fbecec] px-3.5 py-2 text-xs font-medium text-[#8c2d2d]">
+                    {sessionError}
+                  </div>
+                )}
 
                 {/* Shared Session Code & Invite Bar */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#a67c37]/30 bg-[#efe9db]/80 px-3.5 py-2.5">
@@ -1138,149 +1214,11 @@ export default function PlayPage() {
           )}
         </AnimatePresence>
 
-        {/* Leaderboard */}
-        <SpotlightCard className="gsap-reveal mt-6 p-4 sm:mt-7 sm:p-7">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-serif text-2xl text-[#131614] sm:text-[1.7rem]">Event Leaderboard</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-2.5 py-0.5 font-mono text-[0.65rem] font-medium text-[#123528]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1b7a4e]" />
-                  Live
-                </span>
-                {leaderboard.length > 0 && (
-                  <span className="rounded-full border border-[#c9a45c]/50 bg-[#f6efe0] px-2.5 py-0.5 font-mono text-[0.65rem] font-semibold text-[#7a5820]">
-                    Leader: {leaderboard[0].player_name} · {leaderboard[0].score} pts
-                  </span>
-                )}
-              </div>
-              <p className="font-mono text-[0.68rem] text-[#656057]">
-                Shared Session: <strong className="text-[#123528]">{sessionId || "..."}</strong>
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleClearSessionLeaderboard}
-                className="touch-manipulation rounded-full border border-[#8c2d2d]/30 px-3 py-1.5 text-xs font-medium text-[#8c2d2d] transition hover:bg-[#fbecec] sm:px-3.5 sm:text-sm"
-              >
-                Clear Session
-              </button>
-              <button
-                type="button"
-                onClick={loadLeaderboard}
-                className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 text-xs font-medium text-[#131614] transition hover:bg-[#ebe4d5] sm:px-4 sm:text-sm"
-              >
-                Refresh
-              </button>
-            </div>
-          </div>
-          <div className="-mx-2 overflow-x-auto px-2">
-            <table className="w-full border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[#123528]/12 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.72rem]">
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">#</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Player / Team</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Grid</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Tiles</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Score</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leaderboard.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-3 py-4 text-[#656057]">
-                      No completed rounds yet.
-                    </td>
-                  </tr>
-                ) : (
-                  leaderboard.map((row, idx) => (
-                    <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#123528]/10 transition hover:bg-[#f6f2e9]/70">
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
-                        {idx === 0 ? (
-                          <span className="rounded-full border border-[#c9a45c]/50 bg-[#f6efe0] px-2.5 py-0.5 text-xs font-semibold text-[#7a5820]">
-                            1st
-                          </span>
-                        ) : idx === 1 ? (
-                          <span className="rounded-full bg-[#123528]/10 px-2.5 py-0.5 text-xs font-semibold text-[#123528]">
-                            2nd
-                          </span>
-                        ) : idx === 2 ? (
-                          <span className="rounded-full bg-[#a67c37]/15 px-2.5 py-0.5 text-xs font-semibold text-[#6e501b]">
-                            3rd
-                          </span>
-                        ) : (
-                          idx + 1
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold text-[#131614] sm:px-3">{row.player_name}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-[#656057] sm:px-3">{row.department}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">
-                        {row.grid_size}×{row.grid_size}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{row.tiles_used}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono font-semibold text-[#1b4d38] sm:px-3">
-                        {row.score}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLeaderboardRow(row.round_id)}
-                          className="touch-manipulation rounded-full border border-[#8c2d2d]/30 px-2.5 py-0.5 text-xs font-medium text-[#8c2d2d] transition hover:bg-[#fbecec]"
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </SpotlightCard>
+        <Leaderboard leaderboard={leaderboard} sessionId={sessionId} onRefresh={loadLeaderboard} />
       </main>
 
-      {showQrModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#123528]/45 p-4 backdrop-blur-xs"
-          onClick={() => setShowQrModal(false)}
-        >
-          <div
-            className="w-full max-w-xs rounded-[22px] border border-[#a67c37]/40 bg-[#fffdf8] p-6 text-center shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="inline-flex rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-0.5 font-mono text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[#123528]">
-              Scan to Join Session
-            </span>
-            <h3 className="mt-2 font-serif text-2xl text-[#131614]">
-              Code: <span className="font-mono tracking-wider text-[#123528]">{sessionId}</span>
-            </h3>
-            <div className="mx-auto my-4 flex h-56 w-56 items-center justify-center rounded-2xl border border-[#123528]/12 bg-[#fffdf8] p-2">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&color=123528&bgcolor=fffdf8&data=${encodeURIComponent(
-                  typeof window !== "undefined"
-                    ? `${window.location.origin}/?session=${sessionId}`
-                    : `https://event-pictures.vercel.app/?session=${sessionId}`
-                )}`}
-                alt={`QR code for session ${sessionId}`}
-                className="h-full w-full rounded-xl object-contain"
-              />
-            </div>
-            <p className="mb-4 text-xs text-[#656057]">
-              Teams scanning this QR code will automatically join your shared leaderboard.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowQrModal(false)}
-              className="touch-manipulation w-full rounded-full bg-[#123528] px-4 py-2.5 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+      <QRCodeModal open={showQrModal} sessionId={sessionId} onClose={() => setShowQrModal(false)} />
+      <HowToPlayModal open={showHowToPlay} onClose={() => setShowHowToPlay(false)} />
     </>
   );
 }

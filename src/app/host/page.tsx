@@ -1,0 +1,194 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Navbar } from "@/components/Navbar";
+import { SpotlightCard } from "@/components/SpotlightCard";
+import { Leaderboard } from "@/components/leaderboard/Leaderboard";
+import type { HostState } from "@/lib/types";
+
+export default function HostPage() {
+  const [sessionId, setSessionId] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [hostState, setHostState] = useState<HostState | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sid = (params.get("session") || sessionStorage.getItem("ep_session_id") || "")
+      .trim()
+      .toUpperCase();
+    if (sid) {
+      setSessionId(sid);
+      setCodeInput(sid);
+    }
+  }, []);
+
+  const fetchHostState = useCallback(async (sid: string) => {
+    if (!sid) return;
+    try {
+      const res = await fetch(`/api/host/state?session_id=${encodeURIComponent(sid)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Session not found");
+      setHostState(data);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load host state");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    fetchHostState(sessionId);
+    const timer = setInterval(() => fetchHostState(sessionId), 3000);
+    return () => clearInterval(timer);
+  }, [sessionId, fetchHostState]);
+
+  const handleLoadCode = () => {
+    const clean = codeInput.trim().toUpperCase();
+    if (!clean) return;
+    setSessionId(clean);
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ep_session_id", clean);
+      window.history.replaceState({}, "", `/host?session=${encodeURIComponent(clean)}`);
+    }
+  };
+
+  const leaderboard = hostState?.leaderboard || [];
+  const active = hostState?.active_round || null;
+  const shareUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/?session=${sessionId}`
+      : `https://event-pictures.vercel.app/?session=${sessionId}`;
+
+  return (
+    <>
+      <Navbar />
+      <main className="mx-auto max-w-[1240px] px-4 py-6 pb-16 sm:px-6 sm:py-8">
+        <SpotlightCard className="p-5 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-5 border-b border-[#123528]/10 pb-6">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-1 font-mono text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#123528]">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#1b7a4e]" />
+                {hostState?.config?.event_title || "Christmas Faculty Challenge"} · Projector Mode
+              </span>
+              <h1 className="mt-2.5 font-serif text-3xl text-[#131614] sm:text-5xl">
+                Session:{" "}
+                <span className="rounded-xl border border-[#a67c37]/40 bg-[#efe9db] px-4 py-1 font-mono text-2xl tracking-widest text-[#123528] sm:text-4xl">
+                  {sessionId || "NONE"}
+                </span>
+              </h1>
+              <p className="mt-2 text-sm text-[#656057] sm:text-base">
+                Registered Teams: <strong className="text-[#123528]">{hostState?.teams?.length ?? 0}</strong> ·
+                Join at <strong className="text-[#123528]">event-pictures.vercel.app</strong>
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Enter Session Code..."
+                  className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 font-mono text-sm uppercase outline-none focus:border-[#a67c37]"
+                />
+                <button
+                  type="button"
+                  onClick={handleLoadCode}
+                  className="rounded-full bg-[#123528] px-4 py-1.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
+                >
+                  Connect Screen
+                </button>
+              </div>
+              {error && <p className="mt-2 text-xs font-medium text-[#8c2d2d]">{error}</p>}
+            </div>
+
+            {sessionId && (
+              <div className="h-32 w-32 shrink-0 rounded-2xl border border-[#123528]/15 bg-[#fffdf8] p-2 shadow-sm sm:h-40 sm:w-40">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&color=123528&bgcolor=fffdf8&data=${encodeURIComponent(
+                    shareUrl
+                  )}`}
+                  alt={`QR code for session ${sessionId}`}
+                  className="h-full w-full rounded-xl object-contain"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Live Active Round Banner */}
+          <div className="mt-6 rounded-2xl border border-[#123528]/15 bg-[#123528] p-5 text-[#f6f2e9]">
+            <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#e7cf8b]">
+              Live Round Status
+            </div>
+            {active ? (
+              <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-5">
+                <div>
+                  <div className="text-xs text-[#c7c0b2]">Active Team</div>
+                  <div className="font-serif text-2xl">{active.player_name}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#c7c0b2]">Department</div>
+                  <div className="font-serif text-xl">{active.department}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#c7c0b2]">Tiles Revealed</div>
+                  <div className="font-mono text-2xl font-semibold">
+                    {active.tiles_revealed} / {active.total_tiles}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#c7c0b2]">Current Score</div>
+                  <div className="font-mono text-2xl font-semibold text-[#e7cf8b]">{active.score}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-[#c7c0b2]">Timer</div>
+                  <div
+                    className={`font-mono text-2xl font-bold ${
+                      active.remaining_seconds <= 15 ? "text-[#ffb8b8]" : "text-white"
+                    }`}
+                  >
+                    {active.remaining_seconds}s
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-1.5 text-sm text-[#c7c0b2]">
+                Waiting for the next team to start a round...
+              </p>
+            )}
+          </div>
+
+          {/* Winner Podium */}
+          {leaderboard.length > 0 && (
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {leaderboard.slice(0, 3).map((row, idx) => (
+                <div
+                  key={`host-podium-${row.round_id || row.player_name}-${idx}`}
+                  className={`rounded-2xl border p-5 ${
+                    idx === 0
+                      ? "border-[#c9a45c]/70 bg-[#f6efe0]"
+                      : "border-[#123528]/12 bg-[#f6f2e9]"
+                  }`}
+                >
+                  <div className="font-mono text-xs uppercase tracking-[0.12em] text-[#7a5820]">
+                    {idx === 0 ? "1st Place · Leader" : idx === 1 ? "2nd Place" : "3rd Place"}
+                  </div>
+                  <div className="mt-1 truncate font-serif text-3xl text-[#131614]">{row.player_name}</div>
+                  <div className="mt-2 flex items-center justify-between font-mono text-sm text-[#656057]">
+                    <span className="truncate">{row.department}</span>
+                    <strong className="text-lg text-[#123528]">{row.score} pts</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SpotlightCard>
+
+        <Leaderboard
+          leaderboard={leaderboard}
+          sessionId={sessionId}
+          onRefresh={() => fetchHostState(sessionId)}
+        />
+      </main>
+    </>
+  );
+}

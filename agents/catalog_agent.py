@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import os
+import re
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -11,16 +14,82 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from agents.a2a_common import make_a2a_server
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR / "data")))
 PHOTOS_DIR = DATA_DIR / "photos"
 TILES_DIR = DATA_DIR / "tiles"
 DB_PATH = DATA_DIR / "event_pictures.db"
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_IMAGE_DIM = 8000
+MAX_IMAGE_PIXELS = 40_000_000
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+_FACULTY_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,32}$")
+
 _DB_LOCK = threading.Lock()
+
+
+def _validate_faculty_id(fid: str) -> str:
+    clean = (fid or "").strip()
+    if not _FACULTY_ID_RE.fullmatch(clean):
+        raise ValueError("Invalid faculty_id format")
+    return clean
+
+
+def _is_public_ip(ip_str: str) -> bool:
+    ip = ipaddress.ip_address(ip_str)
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _download_safe_image(image_url: str) -> bytes:
+    import requests as _req
+
+    parsed = urlparse(image_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("image_url must be a valid http(s) URL")
+    host = parsed.hostname
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve image host: {exc}") from exc
+    if not infos:
+        raise ValueError("Could not resolve image host")
+    for info in infos:
+        ip_str = info[4][0]
+        if not _is_public_ip(ip_str):
+            raise ValueError("Remote image URL resolves to a disallowed private or internal IP")
+
+    with _req.get(
+        image_url,
+        timeout=15,
+        headers={"User-Agent": "EventPictures/1.0"},
+        allow_redirects=False,
+        stream=True,
+    ) as resp:
+        if 300 <= resp.status_code < 400:
+            raise ValueError("Redirects are not allowed for remote image imports")
+        resp.raise_for_status()
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > MAX_UPLOAD_BYTES:
+                raise ValueError("Remote image exceeds 10 MB limit")
+            chunks.append(chunk)
+        return b"".join(chunks)
 
 
 def _utc_now() -> str:
@@ -30,6 +99,9 @@ def _utc_now() -> str:
 def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
@@ -74,8 +146,40 @@ def init_db() -> None:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    code TEXT PRIMARY KEY,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS session_teams (
+                    session_code TEXT NOT NULL,
+                    team_name TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (session_code, team_name),
+                    FOREIGN KEY (session_code) REFERENCES sessions(code) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS game_config (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_faculty_dept ON faculty(department);
+                CREATE INDEX IF NOT EXISTS idx_rounds_session_status ON rounds(session_id, status);
+                CREATE INDEX IF NOT EXISTS idx_rounds_player_session ON rounds(player_name, session_id);
                 """
             )
+            default_cfg = {
+                "event_title": "Christmas Faculty Challenge",
+                "duration_seconds": "90",
+                "penalty_4x4": "10",
+                "penalty_5x5": "8",
+                "speed_bonus_points": "10",
+                "speed_bonus_threshold": "30",
+            }
+            for k, v in default_cfg.items():
+                conn.execute("INSERT OR IGNORE INTO game_config (key, value) VALUES (?, ?)", (k, v))
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(rounds)").fetchall()}
             if "session_id" not in cols:
                 conn.execute("ALTER TABLE rounds ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'")
@@ -94,7 +198,13 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
     try:
         from PIL import Image, ImageOps
 
+        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
         with Image.open(src_path) as im:
+            if (im.format or "").upper() not in ALLOWED_IMAGE_FORMATS:
+                raise ValueError("Unsupported image format; only JPEG, PNG, and WebP are allowed")
+            w, h = im.size
+            if w <= 0 or h <= 0 or w > MAX_IMAGE_DIM or h > MAX_IMAGE_DIM or (w * h) > MAX_IMAGE_PIXELS:
+                raise ValueError("Image dimensions exceed maximum allowed limits (8000x8000)")
             im = ImageOps.exif_transpose(im).convert("RGB")
             w, h = im.size
             side = min(w, h)
@@ -217,8 +327,6 @@ def handle_list_faculty(inp: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_upsert_faculty(inp: dict[str, Any]) -> dict[str, Any]:
-    import requests as _req
-
     name = (inp.get("name") or "").strip()
     dept = (inp.get("department") or "").strip()
     desig = (inp.get("designation") or "Faculty").strip()
@@ -237,15 +345,16 @@ def handle_upsert_faculty(inp: dict[str, Any]) -> dict[str, Any]:
     if image_b64:
         if "," in image_b64:
             image_b64 = image_b64.split(",", 1)[1]
-        img_bytes = base64.b64decode(image_b64)
+        if len(image_b64) > int(MAX_UPLOAD_BYTES * 1.4):
+            raise ValueError("Uploaded image exceeds 10 MB limit")
+        try:
+            img_bytes = base64.b64decode(image_b64, validate=True)
+        except Exception as exc:
+            raise ValueError("Invalid base64 image payload") from exc
+        if len(img_bytes) > MAX_UPLOAD_BYTES:
+            raise ValueError("Uploaded image exceeds 10 MB limit")
     else:
-        if not image_url.startswith(("http://", "https://")):
-            raise ValueError("image_url must start with http:// or https://")
-        resp = _req.get(image_url, timeout=15, headers={"User-Agent": "EventPictures/1.0"})
-        resp.raise_for_status()
-        if len(resp.content) > 10 * 1024 * 1024:
-            raise ValueError("Remote image exceeds 10 MB limit")
-        img_bytes = resp.content
+        img_bytes = _download_safe_image(image_url)
 
     fid = str(uuid.uuid4())[:8]
     tmp_path = DATA_DIR / f"upload_{fid}.bin"
@@ -280,9 +389,7 @@ def handle_upsert_faculty(inp: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_delete_faculty(inp: dict[str, Any]) -> dict[str, Any]:
-    fid = (inp.get("faculty_id") or "").strip()
-    if not fid:
-        raise ValueError("faculty_id is required")
+    fid = _validate_faculty_id(inp.get("faculty_id") or "")
     with _DB_LOCK:
         conn = _get_conn()
         try:
@@ -301,9 +408,123 @@ def handle_delete_faculty(inp: dict[str, Any]) -> dict[str, Any]:
     return {"deleted": fid}
 
 
+def handle_update_faculty(inp: dict[str, Any]) -> dict[str, Any]:
+    fid = _validate_faculty_id(inp.get("faculty_id") or "")
+    name = (inp.get("name") or "").strip()
+    dept = (inp.get("department") or "").strip()
+    desig = (inp.get("designation") or "Faculty").strip()
+    if not name or not dept:
+        raise ValueError("name and department are required")
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            row = conn.execute("SELECT department FROM faculty WHERE id = ?", (fid,)).fetchone()
+            if not row:
+                raise ValueError("Faculty not found")
+            conn.execute(
+                "UPDATE faculty SET name = ?, department = ?, designation = ? WHERE id = ?",
+                (name, dept, desig, fid),
+            )
+            conn.execute("INSERT OR IGNORE INTO departments (name, target_faculty_id, grid_size) VALUES (?, NULL, 4)", (dept,))
+            conn.commit()
+        finally:
+            conn.close()
+    return {"faculty_id": fid, "name": name, "department": dept, "designation": desig}
+
+
+def handle_upsert_department(inp: dict[str, Any]) -> dict[str, Any]:
+    name = (inp.get("name") or "").strip()
+    grid_size = int(inp.get("grid_size", 4))
+    if not name:
+        raise ValueError("Department name is required")
+    if grid_size not in (4, 5):
+        raise ValueError("grid_size must be 4 or 5")
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            existing = conn.execute("SELECT target_faculty_id FROM departments WHERE name = ?", (name,)).fetchone()
+            if existing:
+                conn.execute("UPDATE departments SET grid_size = ? WHERE name = ?", (grid_size, name))
+            else:
+                conn.execute("INSERT INTO departments (name, target_faculty_id, grid_size) VALUES (?, NULL, ?)", (name, grid_size))
+            conn.commit()
+        finally:
+            conn.close()
+    return {"name": name, "grid_size": grid_size}
+
+
+def handle_delete_department(inp: dict[str, Any]) -> dict[str, Any]:
+    name = (inp.get("name") or "").strip()
+    if not name:
+        raise ValueError("Department name is required")
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            cnt = conn.execute("SELECT COUNT(*) FROM faculty WHERE department = ?", (name,)).fetchone()[0]
+            if cnt > 0:
+                raise ValueError("Cannot delete a department that still has faculty members")
+            conn.execute("DELETE FROM departments WHERE name = ?", (name,))
+            conn.commit()
+        finally:
+            conn.close()
+    return {"deleted": name}
+
+
+def handle_get_config(_: dict[str, Any]) -> dict[str, Any]:
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            rows = conn.execute("SELECT key, value FROM game_config").fetchall()
+            raw = {r["key"]: r["value"] for r in rows}
+            return {
+                "event_title": raw.get("event_title", "Christmas Faculty Challenge"),
+                "duration_seconds": int(raw.get("duration_seconds", "90")),
+                "penalty_4x4": int(raw.get("penalty_4x4", "10")),
+                "penalty_5x5": int(raw.get("penalty_5x5", "8")),
+                "speed_bonus_points": int(raw.get("speed_bonus_points", "10")),
+                "speed_bonus_threshold": int(raw.get("speed_bonus_threshold", "30")),
+            }
+        finally:
+            conn.close()
+
+
+def handle_update_config(inp: dict[str, Any]) -> dict[str, Any]:
+    title = str(inp.get("event_title") or "Christmas Faculty Challenge").strip()[:80]
+    duration = int(inp.get("duration_seconds", 90))
+    p4 = int(inp.get("penalty_4x4", 10))
+    p5 = int(inp.get("penalty_5x5", 8))
+    bonus_pts = int(inp.get("speed_bonus_points", 10))
+    bonus_thr = int(inp.get("speed_bonus_threshold", 30))
+    if not title:
+        raise ValueError("event_title cannot be empty")
+    if not (30 <= duration <= 300):
+        raise ValueError("duration_seconds must be between 30 and 300")
+    if not (1 <= p4 <= 50 and 1 <= p5 <= 50):
+        raise ValueError("Tile penalties must be between 1 and 50")
+    if not (0 <= bonus_pts <= 50 and 0 <= bonus_thr <= duration):
+        raise ValueError("Invalid speed bonus configuration")
+    updates = {
+        "event_title": title,
+        "duration_seconds": str(duration),
+        "penalty_4x4": str(p4),
+        "penalty_5x5": str(p5),
+        "speed_bonus_points": str(bonus_pts),
+        "speed_bonus_threshold": str(bonus_thr),
+    }
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            for k, v in updates.items():
+                conn.execute("INSERT OR REPLACE INTO game_config (key, value) VALUES (?, ?)", (k, v))
+            conn.commit()
+        finally:
+            conn.close()
+    return handle_get_config({})
+
+
 def handle_set_allotment(inp: dict[str, Any]) -> dict[str, Any]:
     dept = (inp.get("department") or "").strip()
-    fid = (inp.get("target_faculty_id") or "").strip()
+    fid = _validate_faculty_id(inp.get("target_faculty_id") or "")
     grid_size = int(inp.get("grid_size", 4))
     if grid_size not in (4, 5):
         raise ValueError("grid_size must be 4 or 5")
@@ -377,22 +598,22 @@ def handle_get_department_target(inp: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_get_tile_bytes(inp: dict[str, Any]) -> dict[str, Any]:
-    fid = inp.get("faculty_id") or ""
+    fid = _validate_faculty_id(inp.get("faculty_id") or "")
     grid_size = int(inp.get("grid_size", 4))
     tile_idx = int(inp.get("tile_index", -1))
     if grid_size not in (4, 5) or tile_idx < 0 or tile_idx >= grid_size * grid_size:
         raise ValueError("Invalid grid_size or tile_index")
-    tile_path = TILES_DIR / fid / str(grid_size) / f"tile_{tile_idx}.png"
-    if not tile_path.is_file():
+    tile_path = (TILES_DIR / fid / str(grid_size) / f"tile_{tile_idx}.png").resolve()
+    if not str(tile_path).startswith(str(TILES_DIR.resolve())) or not tile_path.is_file():
         raise ValueError("Tile image not found")
     b64 = base64.b64encode(tile_path.read_bytes()).decode("ascii")
     return {"tile_index": tile_idx, "data_url": f"data:image/png;base64,{b64}"}
 
 
 def handle_get_full_photo(inp: dict[str, Any]) -> dict[str, Any]:
-    fid = inp.get("faculty_id") or ""
-    photo_path = PHOTOS_DIR / f"{fid}.png"
-    if not photo_path.is_file():
+    fid = _validate_faculty_id(inp.get("faculty_id") or "")
+    photo_path = (PHOTOS_DIR / f"{fid}.png").resolve()
+    if not str(photo_path).startswith(str(PHOTOS_DIR.resolve())) or not photo_path.is_file():
         raise ValueError("Photo not found")
     b64 = base64.b64encode(photo_path.read_bytes()).decode("ascii")
     return {"faculty_id": fid, "data_url": f"data:image/png;base64,{b64}"}
@@ -411,21 +632,31 @@ def build_catalog_server(host: str = "127.0.0.1", port: int = 8001):
             {"id": "list_departments", "name": "List Departments"},
             {"id": "list_faculty", "name": "List Faculty"},
             {"id": "upsert_faculty", "name": "Upload & Slice Faculty Photo"},
+            {"id": "update_faculty", "name": "Update Faculty Metadata"},
             {"id": "delete_faculty", "name": "Delete Faculty Member"},
+            {"id": "upsert_department", "name": "Create or Update Department"},
+            {"id": "delete_department", "name": "Delete Empty Department"},
             {"id": "set_allotment", "name": "Allot Mystery Faculty to Department"},
             {"id": "get_department_target", "name": "Get Department Mystery Target"},
             {"id": "get_tile_bytes", "name": "Get Single Sliced Tile"},
             {"id": "get_full_photo", "name": "Get Full Faculty Photo"},
+            {"id": "get_config", "name": "Get Game Configuration"},
+            {"id": "update_config", "name": "Update Game Configuration"},
         ],
     }
     skills = {
         "list_departments": handle_list_departments,
         "list_faculty": handle_list_faculty,
         "upsert_faculty": handle_upsert_faculty,
+        "update_faculty": handle_update_faculty,
         "delete_faculty": handle_delete_faculty,
+        "upsert_department": handle_upsert_department,
+        "delete_department": handle_delete_department,
         "set_allotment": handle_set_allotment,
         "get_department_target": handle_get_department_target,
         "get_tile_bytes": handle_get_tile_bytes,
         "get_full_photo": handle_get_full_photo,
+        "get_config": handle_get_config,
+        "update_config": handle_update_config,
     }
     return make_a2a_server(host, port, card, skills)

@@ -3,10 +3,35 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
+from urllib.parse import urlparse
 import requests
+
+MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MB (allows 10 MB base64-encoded image uploads)
+
+
+def get_allowed_cors_origin(handler: BaseHTTPRequestHandler) -> str | None:
+    """Return allowed Origin for credentialed CORS, or None if not allowed."""
+    origin = (handler.headers.get("Origin") or "").strip()
+    if not origin:
+        return None
+    configured = [
+        o.strip().rstrip("/")
+        for o in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+        if o.strip()
+    ]
+    if origin.rstrip("/") in configured:
+        return origin
+    parsed = urlparse(origin)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "https" and (host.endswith(".vercel.app") or host.endswith(".up.railway.app")):
+        return origin
+    if parsed.scheme in ("http", "https") and host in ("localhost", "127.0.0.1"):
+        return origin
+    return None
 
 
 class A2ARequestError(Exception):
@@ -74,15 +99,23 @@ def make_a2a_server(
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            allowed = get_allowed_cors_origin(self)
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
+                self.send_header("Access-Control-Allow-Credentials", "true")
+                self.send_header("Vary", "Origin")
             self.end_headers()
             self.wfile.write(raw)
 
         def do_OPTIONS(self) -> None:
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            allowed = get_allowed_cors_origin(self)
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
+                self.send_header("Access-Control-Allow-Credentials", "true")
+                self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Pin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -99,7 +132,14 @@ def make_a2a_server(
             self._send_json(404, {"error": "Not found"})
 
         def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"error": "Invalid Content-Length"})
+                return
+            if length < 0 or length > MAX_BODY_BYTES:
+                self._send_json(413, {"error": "Request body exceeds maximum allowed size"})
+                return
             raw_body = self.rfile.read(length) if length > 0 else b"{}"
             path = self.path.split("?", 1)[0]
 
@@ -145,7 +185,7 @@ def make_a2a_server(
                             },
                         },
                     )
-                except ValueError as exc:
+                except (ValueError, json.JSONDecodeError) as exc:
                     self._send_json(
                         400,
                         {
@@ -154,13 +194,13 @@ def make_a2a_server(
                             "error": {"code": -32602, "message": str(exc)},
                         },
                     )
-                except Exception as exc:
+                except Exception:
                     self._send_json(
                         500,
                         {
                             "jsonrpc": "2.0",
                             "id": req_id,
-                            "error": {"code": -32603, "message": str(exc)},
+                            "error": {"code": -32603, "message": "Internal agent error"},
                         },
                     )
                 return

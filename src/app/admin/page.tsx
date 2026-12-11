@@ -1,30 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
+import type { AdminStats, DepartmentInfo, FacultyOption, GameConfig, LeaderboardRow, SessionSummary } from "@/lib/types";
 
-interface DepartmentRow {
-  name: string;
-  target_faculty_id: string | null;
-  grid_size: number;
-  faculty_count: number;
-}
-
-interface FacultyRow {
-  id: string;
-  name: string;
-  department: string;
-  designation: string;
-}
+type AdminTab = "overview" | "faculty" | "departments" | "config";
 
 export default function AdminPage() {
-  const [departments, setDepartments] = useState<DepartmentRow[]>([]);
-  const [faculty, setFaculty] = useState<FacultyRow[]>([]);
-  const [allotmentDraft, setAllotmentDraft] = useState<
-    Record<string, { targetId: string; gridSize: number }>
-  >({});
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
+  const [faculty, setFaculty] = useState<FacultyOption[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [config, setConfig] = useState<GameConfig>({
+    event_title: "Christmas Faculty Challenge",
+    duration_seconds: 90,
+    penalty_4x4: 10,
+    penalty_5x5: 8,
+    speed_bonus_points: 10,
+    speed_bonus_threshold: 30,
+  });
+
+  const [allotmentDraft, setAllotmentDraft] = useState<Record<string, { targetId: string; gridSize: number }>>({});
+  const [newDeptName, setNewDeptName] = useState("");
+  const [newDeptGrid, setNewDeptGrid] = useState(4);
+
+  const [facSearch, setFacSearch] = useState("");
+  const [facDeptFilter, setFacDeptFilter] = useState("ALL");
+  const [editingFac, setEditingFac] = useState<FacultyOption | null>(null);
 
   const [facName, setFacName] = useState("");
   const [facDept, setFacDept] = useState("");
@@ -35,62 +41,126 @@ export default function AdminPage() {
   const [fileDataUrl, setFileDataUrl] = useState("");
   const [setAsTarget, setSetAsTarget] = useState(true);
   const [uploading, setUploading] = useState(false);
+
+  const [loadingOverview, setLoadingOverview] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const [unlocked, setUnlocked] = useState(false);
-  const [adminPin, setAdminPin] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("ep_admin_pin");
-      if (saved) {
-        setAdminPin(saved);
-        setUnlocked(true);
-      }
-    }
+    let cancelled = false;
+    fetch("/api/admin/session", { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setUnlocked(Boolean(data?.authenticated));
+      })
+      .catch(() => {
+        if (!cancelled) setUnlocked(false);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const verifyPin = async () => {
     setPinError("");
-    const res = await fetch("/api/admin/verify-pin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin: pinInput }),
-    });
-    if (res.ok) {
-      sessionStorage.setItem("ep_admin_pin", pinInput);
-      setAdminPin(pinInput);
-      setUnlocked(true);
-    } else {
-      setPinError("Incorrect Admin PIN.");
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinInput }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setPinInput("");
+        setUnlocked(true);
+      } else {
+        setPinError(data.error || "Incorrect Admin PIN.");
+      }
+    } catch {
+      setPinError("Unable to reach authentication server.");
+    } finally {
+      setLoggingIn(false);
     }
   };
 
-  const loadOverview = useCallback(async () => {
-    if (!adminPin) return;
-    const res = await fetch("/api/admin/overview", {
-      headers: { "X-Admin-Pin": adminPin },
-    }).then((r) => r.json());
-    const depts: DepartmentRow[] = res.departments || [];
-    const facs: FacultyRow[] = res.faculty || [];
-    setDepartments(depts);
-    setFaculty(facs);
+  const handleLogout = async () => {
+    await fetch("/api/admin/logout", { method: "POST", credentials: "include" }).catch(() => {});
+    setUnlocked(false);
+    setDepartments([]);
+    setFaculty([]);
+    setLeaderboard([]);
+  };
 
-    const draft: Record<string, { targetId: string; gridSize: number }> = {};
-    for (const d of depts) {
-      const firstInDept = facs.find((f) => f.department === d.name)?.id || "";
-      draft[d.name] = {
-        targetId: d.target_faculty_id || firstInDept,
-        gridSize: d.grid_size || 4,
-      };
+  const loadOverview = useCallback(async () => {
+    setLoadingOverview(true);
+    try {
+      const [ovRes, lbRes] = await Promise.all([
+        fetch("/api/admin/overview", { credentials: "include" }),
+        fetch("/api/leaderboard", { credentials: "include" }),
+      ]);
+      if (ovRes.status === 401) {
+        setUnlocked(false);
+        return;
+      }
+      const res = await ovRes.json();
+      if (!ovRes.ok) throw new Error(res.error || "Failed to load admin overview");
+      const lbJson = await lbRes.json().catch(() => ({ leaderboard: [] }));
+      const depts: DepartmentInfo[] = res.departments || [];
+      const facs: FacultyOption[] = res.faculty || [];
+      setDepartments(depts);
+      setFaculty(facs);
+      setLeaderboard(lbJson.leaderboard || []);
+      setSessions(res.sessions || []);
+      if (res.stats) setStats(res.stats);
+      if (res.config) setConfig(res.config);
+
+      const draft: Record<string, { targetId: string; gridSize: number }> = {};
+      for (const d of depts) {
+        const firstInDept = facs.find((f) => f.department === d.name)?.id || "";
+        draft[d.name] = {
+          targetId: d.target_faculty_id || firstInDept,
+          gridSize: d.grid_size || 4,
+        };
+      }
+      setAllotmentDraft(draft);
+    } catch (err) {
+      setStatusMsg({
+        text: err instanceof Error ? err.message : "Failed to load overview",
+        isError: true,
+      });
+    } finally {
+      setLoadingOverview(false);
     }
-    setAllotmentDraft(draft);
   }, []);
 
   useEffect(() => {
     if (unlocked) loadOverview();
   }, [unlocked, loadOverview]);
+
+  const adminPost = async (url: string, body: unknown) => {
+    const res = await fetch(url, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      setUnlocked(false);
+      throw new Error("Session expired. Please sign in again.");
+    }
+    if (!res.ok) throw new Error(data.error || "Request failed");
+    return data;
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -105,88 +175,140 @@ export default function AdminPage() {
     const department = facDept.trim();
     const imageUrl = facUrl.trim();
     if (!name || !department || (!fileDataUrl && !imageUrl)) {
-      setStatusMsg({
-        text: "Please enter name, department, and choose a photo or paste an image URL.",
-        isError: true,
-      });
+      setStatusMsg({ text: "Enter name, department, and choose a photo or URL.", isError: true });
       return;
     }
     setUploading(true);
     try {
-      const res = await fetch("/api/admin/faculty", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
-        body: JSON.stringify({
-          name,
-          department,
-          designation: facDesig.trim() || "Faculty",
-          grid_size: facGrid,
-          crop_focus: cropFocus,
-          set_as_target: setAsTarget,
-          image_base64: fileDataUrl || undefined,
-          image_url: !fileDataUrl ? imageUrl : undefined,
-        }),
+      const data = await adminPost("/api/admin/faculty", {
+        name,
+        department,
+        designation: facDesig.trim() || "Faculty",
+        grid_size: facGrid,
+        crop_focus: cropFocus,
+        set_as_target: setAsTarget,
+        image_base64: fileDataUrl || undefined,
+        image_url: !fileDataUrl ? imageUrl : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setStatusMsg({
-        text: `Saved ${data.name} (${data.department}) and sliced 4×4 + 5×5 tiles.`,
-        isError: false,
-      });
+      setStatusMsg({ text: `Saved ${data.name} (${data.department}) and sliced tiles.`, isError: false });
       setFacName("");
       setFacUrl("");
       setFileDataUrl("");
       loadOverview();
     } catch (err) {
-      setStatusMsg({
-        text: err instanceof Error ? err.message : "Upload failed",
-        isError: true,
-      });
+      setStatusMsg({ text: err instanceof Error ? err.message : "Upload failed", isError: true });
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleSaveFacultyEdit = async () => {
+    if (!editingFac) return;
+    try {
+      await adminPost("/api/admin/faculty/update", {
+        faculty_id: editingFac.id,
+        name: editingFac.name,
+        department: editingFac.department,
+        designation: editingFac.designation,
+      });
+      setStatusMsg({ text: `Updated ${editingFac.name}.`, isError: false });
+      setEditingFac(null);
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Update failed", isError: true });
+    }
+  };
+
+  const handleDeleteFaculty = async (fac: FacultyOption) => {
+    try {
+      await adminPost("/api/admin/faculty/delete", { faculty_id: fac.id });
+      setStatusMsg({ text: `Deleted ${fac.name}.`, isError: false });
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Delete failed", isError: true });
     }
   };
 
   const handleSaveAllotment = async (deptName: string) => {
     const draft = allotmentDraft[deptName];
     if (!draft) return;
-    const res = await fetch("/api/admin/allot", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
-      body: JSON.stringify({
+    try {
+      await adminPost("/api/admin/allot", {
         department: deptName,
         target_faculty_id: draft.targetId,
         grid_size: draft.gridSize,
-      }),
-    });
-    if (res.ok) {
+      });
       setStatusMsg({ text: `Updated allotment for ${deptName}.`, isError: false });
       loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Allotment failed", isError: true });
     }
   };
 
-  const handleDeleteFaculty = async (fac: FacultyRow) => {
-    const res = await fetch("/api/admin/faculty/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
-      body: JSON.stringify({ faculty_id: fac.id }),
-    });
-    if (res.ok) {
-      setStatusMsg({ text: `Deleted ${fac.name}.`, isError: false });
+  const handleCreateDept = async () => {
+    if (!newDeptName.trim()) return;
+    try {
+      await adminPost("/api/admin/department", { name: newDeptName.trim(), grid_size: newDeptGrid });
+      setStatusMsg({ text: `Saved department ${newDeptName.trim()}.`, isError: false });
+      setNewDeptName("");
       loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Department save failed", isError: true });
     }
   };
 
-  const handleResetLeaderboard = async () => {
-    const res = await fetch("/api/admin/reset-leaderboard", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Pin": adminPin },
-      body: "{}",
-    });
-    if (res.ok) {
-      setStatusMsg({ text: "Cleared all rounds and reset leaderboard.", isError: false });
+  const handleDeleteDept = async (name: string) => {
+    try {
+      await adminPost("/api/admin/department/delete", { name });
+      setStatusMsg({ text: `Deleted department ${name}.`, isError: false });
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Delete failed", isError: true });
     }
   };
+
+  const handleResetSession = async (code?: string) => {
+    try {
+      await adminPost("/api/admin/reset-leaderboard", code ? { session_id: code } : {});
+      setStatusMsg({
+        text: code ? `Cleared rounds for session ${code}.` : "Cleared all rounds.",
+        isError: false,
+      });
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Reset failed", isError: true });
+    }
+  };
+
+  const handleDeleteLeaderboardRow = async (roundId?: string) => {
+    if (!roundId) return;
+    try {
+      await adminPost("/api/admin/round/delete", { round_id: roundId });
+      setStatusMsg({ text: "Removed leaderboard entry.", isError: false });
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Delete failed", isError: true });
+    }
+  };
+
+  const handleSaveConfig = async () => {
+    try {
+      const updated = await adminPost("/api/admin/config", config);
+      setConfig(updated);
+      setStatusMsg({ text: "Saved game configuration.", isError: false });
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Config update failed", isError: true });
+    }
+  };
+
+  const filteredFaculty = useMemo(() => {
+    const q = facSearch.trim().toLowerCase();
+    return faculty.filter((f) => {
+      if (facDeptFilter !== "ALL" && f.department !== facDeptFilter) return false;
+      if (!q) return true;
+      return f.name.toLowerCase().includes(q) || f.designation.toLowerCase().includes(q);
+    });
+  }, [faculty, facSearch, facDeptFilter]);
 
   const previewSrc = fileDataUrl || (facUrl.startsWith("http") ? facUrl : "");
   const objPos =
@@ -195,7 +317,13 @@ export default function AdminPage() {
   return (
     <>
       <Navbar />
-      {!unlocked ? (
+      {checkingSession ? (
+        <main className="mx-auto max-w-[440px] px-4 py-14">
+          <SpotlightCard className="p-6 text-center text-sm text-[#656057]">
+            Checking organizer session...
+          </SpotlightCard>
+        </main>
+      ) : !unlocked ? (
         <main className="mx-auto max-w-[440px] px-4 py-14">
           <SpotlightCard className="p-6 text-center sm:p-7">
             <span className="inline-flex rounded-full border border-[#123528]/15 bg-[#123528]/8 px-3 py-1 font-mono text-[0.68rem] font-medium uppercase tracking-[0.14em] text-[#123528]">
@@ -203,7 +331,7 @@ export default function AdminPage() {
             </span>
             <h1 className="mt-2 font-serif text-3xl text-[#131614]">Admin Lock</h1>
             <p className="mt-1.5 text-sm text-[#656057]">
-              Enter the Event Admin PIN to manage faculty photos and department mystery targets.
+              Enter the Event Admin PIN to manage faculty photos, sessions, and game settings.
             </p>
             <input
               type="password"
@@ -220,308 +348,548 @@ export default function AdminPage() {
             <MagneticButton
               wrapperClassName="mt-4 w-full"
               onClick={verifyPin}
-              className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
+              disabled={loggingIn || !pinInput.trim()}
+              className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] disabled:opacity-50"
             >
-              Unlock Admin
+              {loggingIn ? "Verifying..." : "Unlock Admin"}
             </MagneticButton>
           </SpotlightCard>
         </main>
       ) : (
-      <main className="mx-auto grid max-w-[1180px] gap-5 px-3.5 py-5 pb-12 sm:gap-6 sm:px-6 sm:py-8 sm:pb-16">
-        <SpotlightCard className="p-4 sm:p-7">
-          <div className="mb-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#9a7b4f] sm:text-[0.74rem]">
-            Faculty Media Pipeline
-          </div>
-          <h1 className="font-serif text-[1.85rem] text-[#141413] sm:text-[2.2rem]">Upload Faculty Photo</h1>
-          <p className="mt-1 text-sm text-[#6b665e]">
-            Upload a file or paste an image URL. Photos are standardized to 1:1 square and sliced
-            server-side into 4×4 and 5×5 grids.
-          </p>
-
-          <div className="mt-5 grid grid-cols-1 items-start gap-6 sm:gap-7 lg:grid-cols-[1fr_260px]">
-            <div className="grid gap-4">
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Faculty Name
-                  </label>
-                  <input
-                    type="text"
-                    value={facName}
-                    onChange={(e) => setFacName(e.target.value)}
-                    placeholder="e.g., Dr. Kavita Sharma"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    list="deptSuggestions"
-                    value={facDept}
-                    onChange={(e) => setFacDept(e.target.value)}
-                    placeholder="e.g., Computer Science"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  />
-                  <datalist id="deptSuggestions">
-                    {departments.map((d) => (
-                      <option key={d.name} value={d.name} />
-                    ))}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Designation
-                  </label>
-                  <input
-                    type="text"
-                    value={facDesig}
-                    onChange={(e) => setFacDesig(e.target.value)}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Default Grid
-                  </label>
-                  <select
-                    value={facGrid}
-                    onChange={(e) => setFacGrid(Number(e.target.value))}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  >
-                    <option value={4}>4 × 4 (16 Tiles)</option>
-                    <option value={5}>5 × 5 (25 Tiles)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Photo File
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Or Image URL
-                  </label>
-                  <input
-                    type="text"
-                    value={facUrl}
-                    onChange={(e) => setFacUrl(e.target.value)}
-                    placeholder="https://example.com/photo.jpg"
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e]">
-                    Square Crop Focus
-                  </label>
-                  <select
-                    value={cropFocus}
-                    onChange={(e) => setCropFocus(e.target.value as "center" | "top" | "bottom")}
-                    className="w-full rounded-xl border border-[#141413]/10 bg-[#f7f5f0] px-3.5 py-2.5 text-base outline-none focus:border-[#9a7b4f] focus:bg-white sm:text-sm"
-                  >
-                    <option value="top">Top (Best for Portraits)</option>
-                    <option value="center">Center</option>
-                    <option value="bottom">Bottom</option>
-                  </select>
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-[#141413]">
-                <input
-                  type="checkbox"
-                  checked={setAsTarget}
-                  onChange={(e) => setSetAsTarget(e.target.checked)}
-                />
-                Set as this department&apos;s active mystery target
-              </label>
-
-              <div>
-                <MagneticButton
-                  wrapperClassName="w-full sm:w-auto"
-                  onClick={handleUpload}
-                  disabled={uploading}
-                  className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:w-auto sm:py-2.5"
-                >
-                  {uploading ? "Slicing..." : "Save & Slice Photo"}
-                </MagneticButton>
-              </div>
-
-              {statusMsg && (
-                <div
-                  className={`rounded-xl border px-3.5 py-2.5 text-sm ${
-                    statusMsg.isError
-                      ? "border-[#8f2d2d]/25 bg-[#fbecec] text-[#8f2d2d]"
-                      : "border-[#1b7a4e]/30 bg-[#eaf5ef] text-[#102a22]"
+        <main className="mx-auto grid max-w-[1180px] gap-5 px-3.5 py-5 pb-14 sm:gap-6 sm:px-6 sm:py-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5 rounded-full border border-[#123528]/12 bg-[#fffdf8] p-1">
+              {(
+                [
+                  { id: "overview", label: "Overview & Sessions" },
+                  { id: "faculty", label: "Faculty Media" },
+                  { id: "departments", label: "Departments & Targets" },
+                  { id: "config", label: "Game Config" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`touch-manipulation rounded-full px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+                    activeTab === tab.id
+                      ? "bg-[#123528] text-[#f6f2e9]"
+                      : "text-[#656057] hover:bg-[#f6f2e9]"
                   }`}
                 >
-                  {statusMsg.text}
-                </div>
-              )}
+                  {tab.label}
+                </button>
+              ))}
             </div>
-
-            <div className="mx-auto lg:mx-0">
-              <div className="mb-1.5 text-center font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#6b665e] lg:text-left">
-                1:1 Grid Preview
-              </div>
-              <div className="relative h-[220px] w-[220px] overflow-hidden rounded-2xl border border-[#141413]/15 bg-[#ece8df] sm:h-[260px] sm:w-[260px]">
-                {previewSrc && (
-                  <img
-                    src={previewSrc}
-                    alt="Crop preview"
-                    style={{ objectPosition: objPos }}
-                    className="h-full w-full object-cover"
-                  />
-                )}
-                <div
-                  className="pointer-events-none absolute inset-0 grid"
-                  style={{ gridTemplateColumns: `repeat(${facGrid}, 1fr)` }}
-                >
-                  {Array.from({ length: facGrid * facGrid }, (_, idx) => (
-                    <div key={idx} className="border border-white/60" />
-                  ))}
-                </div>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs text-[#656057]">
+                {loadingOverview ? "Syncing..." : `${faculty.length} faculty · ${departments.length} depts`}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="touch-manipulation rounded-full border border-[#8c2d2d]/30 bg-[#fffdf8] px-4 py-1.5 text-xs font-semibold text-[#8c2d2d] transition hover:bg-[#fbecec]"
+              >
+                Logout
+              </button>
             </div>
           </div>
-        </SpotlightCard>
 
-        <SpotlightCard className="p-4 sm:p-7">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">
-                Department Mystery Allotments
-              </h2>
-              <p className="text-sm text-[#6b665e]">
-                One mystery faculty member is allotted per department.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleResetLeaderboard}
-              className="touch-manipulation rounded-full border border-[#141413]/15 px-4 py-2 text-xs font-semibold text-[#141413] transition hover:bg-[#ece8df] sm:text-sm"
+          {statusMsg && (
+            <div
+              className={`rounded-xl border px-4 py-3 text-sm ${
+                statusMsg.isError
+                  ? "border-[#8c2d2d]/25 bg-[#fbecec] text-[#8c2d2d]"
+                  : "border-[#123528]/25 bg-[#eaf3ee] text-[#123528]"
+              }`}
             >
-              Reset Event Leaderboard
-            </button>
-          </div>
-          <div className="-mx-2 overflow-x-auto px-2">
-            <table className="w-full border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.72rem]">
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Faculty</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Allotted Mystery Target</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Grid</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {departments.map((d) => {
-                  const deptFac = faculty.filter((f) => f.department === d.name);
-                  const draft = allotmentDraft[d.name] || { targetId: "", gridSize: 4 };
-                  return (
-                    <tr key={d.name} className="border-b border-[#141413]/10">
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-semibold sm:px-3">{d.name}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 font-mono sm:px-3">{d.faculty_count}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
-                        <select
-                          value={draft.targetId}
-                          onChange={(e) =>
-                            setAllotmentDraft((prev) => ({
-                              ...prev,
-                              [d.name]: { ...draft, targetId: e.target.value },
-                            }))
-                          }
-                          className="max-w-[200px] rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2.5 py-1.5 text-xs sm:max-w-none sm:text-sm"
-                        >
-                          {deptFac.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
-                        <select
-                          value={draft.gridSize}
-                          onChange={(e) =>
-                            setAllotmentDraft((prev) => ({
-                              ...prev,
-                              [d.name]: { ...draft, gridSize: Number(e.target.value) },
-                            }))
-                          }
-                          className="rounded-lg border border-[#141413]/10 bg-[#f7f5f0] px-2 py-1.5 text-xs sm:px-2.5 sm:text-sm"
-                        >
-                          <option value={4}>4 × 4</option>
-                          <option value={5}>5 × 5</option>
-                        </select>
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">
-                        <button
-                          type="button"
-                          onClick={() => handleSaveAllotment(d.name)}
-                          className="touch-manipulation rounded-full border border-[#141413]/15 px-3 py-1.5 text-xs font-semibold hover:bg-[#ece8df]"
-                        >
-                          Save
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </SpotlightCard>
+              {statusMsg.text}
+            </div>
+          )}
 
-        <SpotlightCard className="p-4 sm:p-7">
-          <h2 className="font-serif text-2xl text-[#141413] sm:text-[1.65rem]">
-            Faculty Roster ({faculty.length})
-          </h2>
-          <p className="mb-3 text-sm text-[#6b665e]">
-            All uploaded faculty members across Yeshwanthpur Campus departments.
-          </p>
-          <div className="-mx-2 max-h-[420px] overflow-auto px-2">
-            <table className="w-full border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[#141413]/10 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#6b665e] sm:text-[0.72rem]">
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Name</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Specialization</th>
-                  <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {faculty.map((f) => (
-                  <tr key={f.id} className="border-b border-[#141413]/10">
-                    <td className="whitespace-nowrap px-2.5 py-2 font-semibold sm:px-3">{f.name}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2 sm:px-3">{f.department}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2 text-[#6b665e] sm:px-3">{f.designation}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2 sm:px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteFaculty(f)}
-                        className="touch-manipulation rounded-full border border-[#8f2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8f2d2d] hover:bg-[#fbecec]"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
+          {activeTab === "overview" && (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  { label: "Faculty", val: stats?.total_faculty ?? faculty.length },
+                  { label: "Departments", val: stats?.total_departments ?? departments.length },
+                  { label: "Sessions", val: stats?.total_sessions ?? sessions.length },
+                  { label: "Teams", val: stats?.total_teams ?? 0 },
+                  { label: "Completed", val: stats?.completed_rounds ?? 0 },
+                  { label: "Top Score", val: stats?.highest_score ?? 0 },
+                ].map((s) => (
+                  <SpotlightCard key={s.label} className="p-4">
+                    <div className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
+                      {s.label}
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-semibold text-[#123528]">{s.val}</div>
+                  </SpotlightCard>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </SpotlightCard>
-      </main>
+              </div>
+
+              <SpotlightCard className="p-4 sm:p-7">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-serif text-2xl text-[#131614]">Active Sessions ({sessions.length})</h2>
+                    <p className="text-sm text-[#656057]">View session rooms and reset individual session boards.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleResetSession()}
+                    className="touch-manipulation rounded-full border border-[#8c2d2d]/30 px-4 py-1.5 text-xs font-semibold text-[#8c2d2d] hover:bg-[#fbecec]"
+                  >
+                    Reset All Rounds
+                  </button>
+                </div>
+                <div className="-mx-2 overflow-auto px-2">
+                  <table className="w-full border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                        <th className="px-3 py-2">Code</th>
+                        <th className="px-3 py-2">Teams</th>
+                        <th className="px-3 py-2">Completed Rounds</th>
+                        <th className="px-3 py-2">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessions.map((s) => (
+                        <tr key={s.code} className="border-b border-[#123528]/10">
+                          <td className="px-3 py-2 font-mono font-semibold text-[#123528]">{s.code}</td>
+                          <td className="px-3 py-2 font-mono">{s.team_count}</td>
+                          <td className="px-3 py-2 font-mono">{s.completed_rounds}</td>
+                          <td className="px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => handleResetSession(s.code)}
+                              className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d] hover:bg-[#fbecec]"
+                            >
+                              Clear Rounds
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard className="p-4 sm:p-7">
+                <h2 className="font-serif text-2xl text-[#131614]">
+                  Leaderboard Management ({leaderboard.length})
+                </h2>
+                <div className="-mx-2 mt-3 max-h-[320px] overflow-auto px-2">
+                  <table className="w-full border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                        <th className="px-3 py-2">Team</th>
+                        <th className="px-3 py-2">Department</th>
+                        <th className="px-3 py-2">Tiles</th>
+                        <th className="px-3 py-2">Score</th>
+                        <th className="px-3 py-2">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leaderboard.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-3 py-4 text-[#656057]">
+                            No completed rounds yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        leaderboard.map((row, idx) => (
+                          <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#123528]/10">
+                            <td className="px-3 py-2 font-semibold">{row.player_name}</td>
+                            <td className="px-3 py-2">{row.department}</td>
+                            <td className="px-3 py-2 font-mono">{row.tiles_used}</td>
+                            <td className="px-3 py-2 font-mono font-semibold text-[#1b4d38]">{row.score}</td>
+                            <td className="px-3 py-2">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLeaderboardRow(row.round_id)}
+                                className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d] hover:bg-[#fbecec]"
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </SpotlightCard>
+            </>
+          )}
+
+          {activeTab === "faculty" && (
+            <>
+              <SpotlightCard className="p-4 sm:p-7">
+                <h1 className="font-serif text-[1.85rem] text-[#131614] sm:text-[2.2rem]">Upload Faculty Photo</h1>
+                <p className="mt-1 text-sm text-[#656057]">
+                  Max 10 MB (JPEG, PNG, WebP). Standardized to 600×600 and sliced into 4×4 and 5×5 grids.
+                </p>
+                <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_240px]">
+                  <div className="grid gap-4">
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Name</label>
+                        <input
+                          type="text"
+                          value={facName}
+                          onChange={(e) => setFacName(e.target.value)}
+                          placeholder="Dr. Kavita Sharma"
+                          className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Department</label>
+                        <input
+                          type="text"
+                          list="deptSuggestions"
+                          value={facDept}
+                          onChange={(e) => setFacDept(e.target.value)}
+                          placeholder="Computer Science"
+                          className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                        />
+                        <datalist id="deptSuggestions">
+                          {departments.map((d) => (
+                            <option key={d.name} value={d.name} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Specialization</label>
+                        <input
+                          type="text"
+                          value={facDesig}
+                          onChange={(e) => setFacDesig(e.target.value)}
+                          className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Default Grid</label>
+                        <select
+                          value={facGrid}
+                          onChange={(e) => setFacGrid(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                        >
+                          <option value={4}>4 × 4 (16 Tiles)</option>
+                          <option value={5}>5 × 5 (25 Tiles)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                      <input type="file" accept="image/*" onChange={handleFileChange} className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] p-2 text-xs" />
+                      <input
+                        type="text"
+                        value={facUrl}
+                        onChange={(e) => setFacUrl(e.target.value)}
+                        placeholder="Or public image URL..."
+                        className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                      />
+                      <select
+                        value={cropFocus}
+                        onChange={(e) => setCropFocus(e.target.value as "center" | "top" | "bottom")}
+                        className="rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3 py-2 text-sm"
+                      >
+                        <option value="top">Top (Best for Portraits)</option>
+                        <option value="center">Center</option>
+                        <option value="bottom">Bottom</option>
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={setAsTarget} onChange={(e) => setSetAsTarget(e.target.checked)} />
+                      Set as department&apos;s active mystery target
+                    </label>
+                    <div>
+                      <MagneticButton
+                        onClick={handleUpload}
+                        disabled={uploading}
+                        className="rounded-full bg-[#123528] px-5 py-2.5 text-sm font-semibold text-[#f6f2e9]"
+                      >
+                        {uploading ? "Slicing..." : "Save & Slice Photo"}
+                      </MagneticButton>
+                    </div>
+                  </div>
+                  <div className="aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border border-[#123528]/15 bg-[#f6f2e9]">
+                    {previewSrc ? (
+                      <img src={previewSrc} alt="Preview" style={{ objectPosition: objPos }} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-[#656057]">1:1 Crop Preview</div>
+                    )}
+                  </div>
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard className="p-4 sm:p-7">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-2xl text-[#131614]">Faculty Roster ({filteredFaculty.length})</h2>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      value={facSearch}
+                      onChange={(e) => setFacSearch(e.target.value)}
+                      placeholder="Search name..."
+                      className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 text-xs"
+                    />
+                    <select
+                      value={facDeptFilter}
+                      onChange={(e) => setFacDeptFilter(e.target.value)}
+                      className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1.5 text-xs"
+                    >
+                      <option value="ALL">All Departments</option>
+                      {departments.map((d) => (
+                        <option key={d.name} value={d.name}>{d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {editingFac && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#a67c37]/35 bg-[#f6efe0] p-3">
+                    <input
+                      type="text"
+                      value={editingFac.name}
+                      onChange={(e) => setEditingFac({ ...editingFac, name: e.target.value })}
+                      className="rounded-lg border border-[#123528]/15 bg-white px-2.5 py-1 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={editingFac.department}
+                      onChange={(e) => setEditingFac({ ...editingFac, department: e.target.value })}
+                      className="rounded-lg border border-[#123528]/15 bg-white px-2.5 py-1 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={editingFac.designation}
+                      onChange={(e) => setEditingFac({ ...editingFac, designation: e.target.value })}
+                      className="rounded-lg border border-[#123528]/15 bg-white px-2.5 py-1 text-xs"
+                    />
+                    <button type="button" onClick={handleSaveFacultyEdit} className="rounded-full bg-[#123528] px-3 py-1 text-xs font-semibold text-white">
+                      Save
+                    </button>
+                    <button type="button" onClick={() => setEditingFac(null)} className="rounded-full border border-[#123528]/15 px-3 py-1 text-xs">
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                <div className="-mx-2 max-h-[420px] overflow-auto px-2">
+                  <table className="w-full border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                        <th className="px-3 py-2">Name</th>
+                        <th className="px-3 py-2">Department</th>
+                        <th className="px-3 py-2">Specialization</th>
+                        <th className="px-3 py-2">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredFaculty.map((f) => (
+                        <tr key={f.id} className="border-b border-[#123528]/10">
+                          <td className="px-3 py-2 font-semibold">{f.name}</td>
+                          <td className="px-3 py-2">{f.department}</td>
+                          <td className="px-3 py-2 text-[#656057]">{f.designation}</td>
+                          <td className="flex gap-1.5 px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingFac(f)}
+                              className="rounded-full border border-[#123528]/20 px-3 py-1 text-xs font-semibold text-[#123528]"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFaculty(f)}
+                              className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d]"
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </SpotlightCard>
+            </>
+          )}
+
+          {activeTab === "departments" && (
+            <SpotlightCard className="p-4 sm:p-7">
+              <h2 className="font-serif text-2xl text-[#131614]">Department Management &amp; Mystery Allotments</h2>
+              <div className="my-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#123528]/10 bg-[#f6f2e9] p-3">
+                <input
+                  type="text"
+                  value={newDeptName}
+                  onChange={(e) => setNewDeptName(e.target.value)}
+                  placeholder="New department name..."
+                  className="rounded-lg border border-[#123528]/15 bg-white px-3 py-1.5 text-sm"
+                />
+                <select
+                  value={newDeptGrid}
+                  onChange={(e) => setNewDeptGrid(Number(e.target.value))}
+                  className="rounded-lg border border-[#123528]/15 bg-white px-3 py-1.5 text-sm"
+                >
+                  <option value={4}>4 × 4</option>
+                  <option value={5}>5 × 5</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleCreateDept}
+                  className="rounded-full bg-[#123528] px-4 py-1.5 text-xs font-semibold text-white"
+                >
+                  Create / Update Dept
+                </button>
+              </div>
+              <div className="-mx-2 overflow-auto px-2">
+                <table className="w-full border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                      <th className="px-3 py-2">Department</th>
+                      <th className="px-3 py-2">Faculty</th>
+                      <th className="px-3 py-2">Mystery Target</th>
+                      <th className="px-3 py-2">Grid</th>
+                      <th className="px-3 py-2">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {departments.map((d) => {
+                      const deptFaculty = faculty.filter((f) => f.department === d.name);
+                      const draft = allotmentDraft[d.name] || { targetId: "", gridSize: d.grid_size || 4 };
+                      return (
+                        <tr key={d.name} className="border-b border-[#123528]/10">
+                          <td className="px-3 py-2 font-semibold">{d.name}</td>
+                          <td className="px-3 py-2 font-mono">{d.faculty_count}</td>
+                          <td className="px-3 py-2">
+                            <select
+                              value={draft.targetId}
+                              onChange={(e) =>
+                                setAllotmentDraft((prev) => ({
+                                  ...prev,
+                                  [d.name]: { ...draft, targetId: e.target.value },
+                                }))
+                              }
+                              className="rounded-lg border border-[#123528]/15 bg-[#f6f2e9] px-2.5 py-1 text-xs"
+                            >
+                              {deptFaculty.map((f) => (
+                                <option key={f.id} value={f.id}>{f.name}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-3 py-2">
+                            <select
+                              value={draft.gridSize}
+                              onChange={(e) =>
+                                setAllotmentDraft((prev) => ({
+                                  ...prev,
+                                  [d.name]: { ...draft, gridSize: Number(e.target.value) },
+                                }))
+                              }
+                              className="rounded-lg border border-[#123528]/15 bg-[#f6f2e9] px-2.5 py-1 text-xs"
+                            >
+                              <option value={4}>4×4</option>
+                              <option value={5}>5×5</option>
+                            </select>
+                          </td>
+                          <td className="flex gap-1.5 px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAllotment(d.name)}
+                              className="rounded-full bg-[#123528] px-3 py-1 text-xs font-semibold text-white"
+                            >
+                              Save
+                            </button>
+                            {d.faculty_count === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDept(d.name)}
+                                className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d]"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </SpotlightCard>
+          )}
+
+          {activeTab === "config" && (
+            <SpotlightCard className="p-4 sm:p-7">
+              <h2 className="font-serif text-2xl text-[#131614]">Game Configuration</h2>
+              <p className="mt-1 text-sm text-[#656057]">
+                Configure live scoring rules, round timer duration, and event title.
+              </p>
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Event Title</label>
+                  <input
+                    type="text"
+                    value={config.event_title}
+                    onChange={(e) => setConfig({ ...config, event_title: e.target.value })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Round Duration (30–300s)</label>
+                  <input
+                    type="number"
+                    value={config.duration_seconds}
+                    onChange={(e) => setConfig({ ...config, duration_seconds: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">4×4 Extra Tile Penalty</label>
+                  <input
+                    type="number"
+                    value={config.penalty_4x4}
+                    onChange={(e) => setConfig({ ...config, penalty_4x4: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">5×5 Extra Tile Penalty</label>
+                  <input
+                    type="number"
+                    value={config.penalty_5x5}
+                    onChange={(e) => setConfig({ ...config, penalty_5x5: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Speed Bonus Points</label>
+                  <input
+                    type="number"
+                    value={config.speed_bonus_points}
+                    onChange={(e) => setConfig({ ...config, speed_bonus_points: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[0.7rem] uppercase text-[#656057]">Speed Bonus Threshold (s left)</label>
+                  <input
+                    type="number"
+                    value={config.speed_bonus_threshold}
+                    onChange={(e) => setConfig({ ...config, speed_bonus_threshold: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="mt-5">
+                <MagneticButton
+                  onClick={handleSaveConfig}
+                  className="rounded-full bg-[#123528] px-6 py-2.5 text-sm font-semibold text-[#f6f2e9]"
+                >
+                  Save Configuration
+                </MagneticButton>
+              </div>
+            </SpotlightCard>
+          )}
+        </main>
       )}
     </>
   );

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import subprocess
 import tempfile
 import threading
@@ -27,6 +28,9 @@ class TestEventPicturesA2A(unittest.TestCase):
         catalog_agent.TILES_DIR = catalog_agent.DATA_DIR / "tiles"
         catalog_agent.DB_PATH = catalog_agent.DATA_DIR / "test_event.db"
 
+        os.environ["ADMIN_PIN"] = "test-pin-9911"
+        os.environ["ADMIN_SESSION_SECRET"] = "test-session-secret-001122334455"
+
         cls.catalog_srv = build_catalog_server("127.0.0.1", 18001)
         cls.judge_srv = build_judge_server("127.0.0.1", 18002, "http://127.0.0.1:18001")
         cls.coord_srv = build_coordinator_server(
@@ -36,6 +40,14 @@ class TestEventPicturesA2A(unittest.TestCase):
         for s in cls.servers:
             threading.Thread(target=s.serve_forever, daemon=True).start()
         cls.base = "http://127.0.0.1:18080"
+
+        cls.admin_session = requests.Session()
+        login_res = cls.admin_session.post(
+            f"{cls.base}/api/admin/login",
+            json={"pin": "test-pin-9911"},
+            timeout=5,
+        )
+        login_res.raise_for_status()
 
         # Seed isolated test fixtures via Admin API
         sample_png = tmp_path / "fixture.png"
@@ -52,9 +64,8 @@ class TestEventPicturesA2A(unittest.TestCase):
             ("Dr. Aarav Mehta", "Computer Science", True),
             ("Prof. Nidhi Rao", "Computer Science", False),
         ]:
-            requests.post(
+            cls.admin_session.post(
                 f"{cls.base}/api/admin/faculty",
-                headers={"X-Admin-Pin": "2512"},
                 json={
                     "name": name,
                     "department": dept,
@@ -172,9 +183,8 @@ class TestEventPicturesA2A(unittest.TestCase):
             check=True,
         )
         b64 = base64.b64encode(sample_png.read_bytes()).decode("ascii")
-        up = requests.post(
+        up = self.admin_session.post(
             f"{self.base}/api/admin/faculty",
-            headers={"X-Admin-Pin": "2512"},
             json={
                 "name": "Dr. Test Faculty",
                 "department": "Physics",
@@ -215,9 +225,8 @@ class TestEventPicturesA2A(unittest.TestCase):
         no_pin = requests.get(f"{self.base}/api/admin/overview", timeout=5)
         self.assertEqual(no_pin.status_code, 401)
 
-        reset = requests.post(
+        reset = self.admin_session.post(
             f"{self.base}/api/admin/reset-leaderboard",
-            headers={"X-Admin-Pin": "2512"},
             json={},
             timeout=5,
         )
@@ -233,6 +242,167 @@ class TestEventPicturesA2A(unittest.TestCase):
         r2 = requests.post(f"{self.base}/api/session/new", json={}, timeout=5)
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(len(r2.json()["session_id"]), 6)
+
+    def test_07_security_auth_uploads_and_round_protection(self) -> None:
+        # 1. Public calls to delete round or reset session must be rejected (401)
+        self.assertEqual(
+            requests.post(f"{self.base}/api/round/delete", json={"round_id": "abc"}, timeout=5).status_code,
+            401,
+        )
+        self.assertEqual(
+            requests.post(f"{self.base}/api/session/reset", json={"session_id": "default"}, timeout=5).status_code,
+            401,
+        )
+
+        # 2. Invalid image upload (non-image payload) & SSRF URL must be rejected (400)
+        bad_up = self.admin_session.post(
+            f"{self.base}/api/admin/faculty",
+            json={
+                "name": "Bad File",
+                "department": "Physics",
+                "image_base64": "data:image/png;base64," + base64.b64encode(b"not-an-image").decode("ascii"),
+            },
+            timeout=5,
+        )
+        self.assertEqual(bad_up.status_code, 400)
+
+        ssrf_up = self.admin_session.post(
+            f"{self.base}/api/admin/faculty",
+            json={
+                "name": "SSRF Test",
+                "department": "Physics",
+                "image_url": "http://127.0.0.1:18001/.well-known/agent.json",
+            },
+            timeout=5,
+        )
+        self.assertEqual(ssrf_up.status_code, 400)
+
+        # 3. Path traversal on faculty_id must be rejected
+        trav = self.admin_session.post(
+            f"{self.base}/api/admin/faculty/delete",
+            json={"faculty_id": "../../etc/passwd"},
+            timeout=5,
+        )
+        self.assertEqual(trav.status_code, 400)
+
+        # 4. Completed winning round cannot be forfeited
+        sess = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()["session_id"]
+        rd = requests.post(
+            f"{self.base}/api/round/start",
+            json={"player_name": "Team 1", "department": "Computer Science", "mode": "allotted", "session_id": sess},
+            timeout=5,
+        ).json()
+        requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 0}, timeout=5)
+        right_opt = next(f for f in rd["faculty_options"] if "Aarav" in f["name"])
+        win = requests.post(
+            f"{self.base}/api/round/guess",
+            json={"round_id": rd["round_id"], "guessed_faculty_id": right_opt["id"]},
+            timeout=5,
+        )
+        self.assertEqual(win.status_code, 200)
+        self.assertTrue(win.json()["correct"])
+
+        forfeit_won = requests.post(
+            f"{self.base}/api/round/forfeit",
+            json={"round_id": rd["round_id"], "session_id": sess},
+            timeout=5,
+        )
+        self.assertEqual(forfeit_won.status_code, 400)
+
+        # 5. Logout invalidates cookie
+        anon = requests.Session()
+        self.assertEqual(anon.post(f"{self.base}/api/admin/login", json={"pin": "wrong"}, timeout=5).status_code, 401)
+        ok_login = anon.post(f"{self.base}/api/admin/login", json={"pin": "test-pin-9911"}, timeout=5)
+        self.assertEqual(ok_login.status_code, 200)
+        self.assertTrue(anon.get(f"{self.base}/api/admin/session", timeout=5).json()["authenticated"])
+        anon.post(f"{self.base}/api/admin/logout", json={}, timeout=5)
+        self.assertFalse(anon.get(f"{self.base}/api/admin/session", timeout=5).json()["authenticated"])
+        self.assertEqual(anon.get(f"{self.base}/api/admin/overview", timeout=5).status_code, 401)
+
+    def test_08_sessions_teams_and_round_recovery(self) -> None:
+        # Invalid session join must fail cleanly
+        bad_join = requests.post(f"{self.base}/api/session/join", json={"session_id": "NOPE99"}, timeout=5)
+        self.assertEqual(bad_join.status_code, 400)
+
+        # Create session, add/remove backend teams, recover active round
+        created = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()
+        sid = created["session_id"]
+        self.assertEqual(created["teams"], ["Team 1"])
+
+        add_res = requests.post(
+            f"{self.base}/api/session/teams",
+            json={"session_id": sid, "action": "add", "team_name": "Team Pine"},
+            timeout=5,
+        ).json()
+        self.assertIn("Team Pine", add_res["teams"])
+
+        rd = requests.post(
+            f"{self.base}/api/round/start",
+            json={"player_name": "Team Pine", "department": "Computer Science", "session_id": sid},
+            timeout=5,
+        ).json()
+        requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 3}, timeout=5)
+
+        rec = requests.get(
+            f"{self.base}/api/round/state?round_id={rd['round_id']}&session_id={sid}",
+            timeout=5,
+        ).json()
+        self.assertEqual(rec["status"], "active")
+        self.assertEqual(rec["player_name"], "Team Pine")
+        self.assertEqual(len(rec["revealed_tiles"]), 1)
+        self.assertEqual(rec["revealed_tiles"][0]["tile_index"], 3)
+        self.assertNotIn("full_photo_data_url", rec)
+
+        # Host projector live state check (no faculty_id leaked)
+        hs = requests.get(f"{self.base}/api/host/state?session_id={sid}", timeout=5)
+        self.assertEqual(hs.status_code, 200)
+        hs_data = hs.json()
+        self.assertEqual(hs_data["active_round"]["player_name"], "Team Pine")
+        self.assertEqual(hs_data["active_round"]["tiles_revealed"], 1)
+        self.assertNotIn("faculty_id", hs_data["active_round"])
+
+    def test_09_admin_config_departments_and_faculty_edit(self) -> None:
+        # Update config and verify
+        cfg_res = self.admin_session.post(
+            f"{self.base}/api/admin/config",
+            json={
+                "event_title": "CHRIST Christmas Challenge",
+                "duration_seconds": 75,
+                "penalty_4x4": 12,
+                "penalty_5x5": 8,
+                "speed_bonus_points": 15,
+                "speed_bonus_threshold": 25,
+            },
+            timeout=5,
+        )
+        self.assertEqual(cfg_res.status_code, 200)
+        pub_cfg = requests.get(f"{self.base}/api/config", timeout=5).json()
+        self.assertEqual(pub_cfg["duration_seconds"], 75)
+        self.assertEqual(pub_cfg["penalty_4x4"], 12)
+
+        # Create and delete empty department
+        self.assertEqual(
+            self.admin_session.post(
+                f"{self.base}/api/admin/department",
+                json={"name": "Data Science", "grid_size": 5},
+                timeout=5,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.admin_session.post(
+                f"{self.base}/api/admin/department/delete",
+                json={"name": "Data Science"},
+                timeout=5,
+            ).status_code,
+            200,
+        )
+
+        # Admin overview stats & sessions
+        ov = self.admin_session.get(f"{self.base}/api/admin/overview", timeout=5).json()
+        self.assertIn("stats", ov)
+        self.assertIn("sessions", ov)
+        self.assertGreaterEqual(ov["stats"]["total_faculty"], 2)
 
 
 if __name__ == "__main__":
