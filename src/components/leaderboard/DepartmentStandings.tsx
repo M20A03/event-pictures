@@ -24,7 +24,7 @@ export function DepartmentStandings({ standings, sessionId }: DepartmentStanding
             )}
           </div>
           <p className="font-mono text-[0.68rem] text-[#656057]">
-            Combined points by each player&apos;s / team&apos;s own department · Session{" "}
+            Combined points by each player&apos;s own department · Session{" "}
             <strong className="text-[#123528]">{sessionId || "..."}</strong>
           </p>
         </div>
@@ -35,7 +35,7 @@ export function DepartmentStandings({ standings, sessionId }: DepartmentStanding
             <tr className="border-b border-[#123528]/12 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.72rem]">
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">#</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
-              <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Players / Teams</th>
+              <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Players</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Wins</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Best</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Total Score</th>

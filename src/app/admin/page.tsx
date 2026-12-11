@@ -468,7 +468,7 @@ export default function AdminPage() {
                   { label: "Faculty", val: stats?.total_faculty ?? faculty.length },
                   { label: "Departments", val: stats?.total_departments ?? departments.length },
                   { label: "Sessions", val: stats?.total_sessions ?? sessions.length },
-                  { label: "Teams", val: stats?.total_teams ?? 0 },
+                  { label: "Players", val: stats?.total_teams ?? 0 },
                   { label: "Completed", val: stats?.completed_rounds ?? 0 },
                   { label: "Top Score", val: stats?.highest_score ?? 0 },
                 ].map((s) => (
@@ -500,7 +500,7 @@ export default function AdminPage() {
                     <thead>
                       <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
                         <th className="px-3 py-2">Code</th>
-                        <th className="px-3 py-2">Teams</th>
+                        <th className="px-3 py-2">Players</th>
                         <th className="px-3 py-2">Completed Rounds</th>
                         <th className="px-3 py-2">Action</th>
                       </tr>
@@ -547,7 +547,7 @@ export default function AdminPage() {
                   <table className="w-full border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
-                        <th className="px-3 py-2">Team</th>
+                        <th className="px-3 py-2">Player</th>
                         <th className="px-3 py-2">Department</th>
                         <th className="px-3 py-2">Tiles</th>
                         <th className="px-3 py-2">Score</th>

@@ -21,7 +21,7 @@ export function Leaderboard({
   onDeptFilterChange,
 }: LeaderboardProps) {
   const handleExportCsv = () => {
-    const header = ["Rank", "Team", "Department", "Grid", "Tiles Used", "Score"];
+    const header = ["Rank", "Player", "Department", "Grid", "Tiles Used", "Score"];
     const rows = leaderboard.map((r, i) => [
       String(i + 1),
       `"${r.player_name.replace(/"/g, '""')}"`,
@@ -99,7 +99,7 @@ export function Leaderboard({
           <thead>
             <tr className="border-b border-[#123528]/12 text-left font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.72rem]">
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">#</th>
-              <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Player / Team</th>
+              <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Player</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Department</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Grid</th>
               <th className="whitespace-nowrap px-2.5 py-2.5 sm:px-3">Tiles</th>

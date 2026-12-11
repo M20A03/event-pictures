@@ -23,7 +23,7 @@ export function HowToPlayModal({ open, onClose }: HowToPlayModalProps) {
         <ol className="mt-3 space-y-2.5 pl-5 text-sm text-[#656057]">
           <li>
             <strong className="text-[#131614]">Join or Create a Session:</strong> Share the 6-character
-            Session Code or QR code so up to 10 teams compete on the same live leaderboard.
+            Session Code or QR code so players compete on the same live player and department leaderboard.
           </li>
           <li>
             <strong className="text-[#131614]">First Tile Is Free:</strong> Pick a department and flip

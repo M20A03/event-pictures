@@ -172,7 +172,7 @@ export default function HostPage() {
                 </span>
               </h1>
               <p className="mt-2 text-sm text-[#656057] sm:text-base">
-                Registered Teams: <strong className="text-[#123528]">{hostState?.teams?.length ?? 0}</strong> ·
+                Registered Players: <strong className="text-[#123528]">{hostState?.teams?.length ?? 0}</strong> ·
                 Join at <strong className="text-[#123528]">event-pictures.vercel.app</strong>
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -278,7 +278,7 @@ export default function HostPage() {
             ) : active ? (
               <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-5">
                 <div>
-                  <div className="text-xs text-[#c7c0b2]">Active Team</div>
+                  <div className="text-xs text-[#c7c0b2]">Active Player</div>
                   <div className="font-serif text-2xl">{active.player_name}</div>
                 </div>
                 <div>
@@ -308,7 +308,7 @@ export default function HostPage() {
               </div>
             ) : (
               <p className="mt-1.5 text-sm text-[#c7c0b2]">
-                Waiting for the next team to start a round...
+                Waiting for the next player to start a round...
               </p>
             )}
           </div>

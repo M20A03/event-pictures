@@ -24,7 +24,7 @@ export default function PlayPage() {
   const [newTeamInput, setNewTeamInput] = useState("");
   const [playerName, setPlayerName] = useState("");
   const [playerDept, setPlayerDept] = useState("");
-  const [participantType, setParticipantType] = useState<"faculty" | "team">("faculty");
+  const participantType = "faculty" as const;
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
   const [completedDepts, setCompletedDepts] = useState<Set<string>>(new Set());
   const [selectedDept, setSelectedDept] = useState("");
@@ -702,7 +702,7 @@ export default function PlayPage() {
                   Reveal one patch. <em className="italic text-[#1b4d38]">Name the faculty.</em>
                 </h1>
                 <p className="mt-2 max-w-[64ch] text-sm text-[#656057] sm:text-[0.96rem]">
-                  Add up to 10 teams for your session, flip a tile, and identify the faculty member.
+                  Enter your name and department, flip a tile, and identify the faculty member.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <span className="rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#123528]">
@@ -784,35 +784,12 @@ export default function PlayPage() {
                       </div>
                     </div>
 
-                    {/* Session Participants & Teams (Supports 300+ Faculty) */}
+                    {/* Session Players (Supports 500 Players) */}
                     <div className="rounded-2xl border border-[#123528]/10 bg-[#f6f2e9] p-3.5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
-                        Session Participants ({teams.length} / 500)
-                      </span>
-                      <div className="inline-flex rounded-full border border-[#123528]/15 bg-[#fffdf8] p-0.5">
-                        {(
-                          [
-                            { val: "faculty", label: "Individual Faculty" },
-                            { val: "team", label: "Department Team" },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.val}
-                            type="button"
-                            onClick={() => setParticipantType(opt.val)}
-                            className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold transition ${
-                              participantType === opt.val
-                                ? "bg-[#123528] text-[#f6f2e9]"
-                                : "text-[#656057] hover:text-[#131614]"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
+                      Session Players ({teams.length} / 500)
+                    </span>
                     <div className="flex w-full gap-1.5 sm:w-auto">
                       <input
                         type="text"
@@ -821,7 +798,7 @@ export default function PlayPage() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") handleAddTeam();
                         }}
-                        placeholder={participantType === "faculty" ? "Add faculty name..." : "Add team name..."}
+                        placeholder="Add player name..."
                         disabled={teams.length >= 500}
                         className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1.5 text-base outline-none focus:border-[#a67c37] sm:w-44 sm:text-xs"
                       />
@@ -838,7 +815,7 @@ export default function PlayPage() {
                   <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
                     {teams.length === 0 ? (
                       <span className="text-xs text-[#656057]">
-                        No players or teams registered yet. Enter your name and department below to start.
+                        No players registered yet. Enter your name and department below to start.
                       </span>
                     ) : (
                       teams.map((t) => {
@@ -882,7 +859,7 @@ export default function PlayPage() {
                 <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                      {participantType === "faculty" ? "Your Name *" : "Team Name *"}
+                      Your Name *
                     </label>
                     <input
                       type="text"
@@ -890,7 +867,7 @@ export default function PlayPage() {
                       value={playerName}
                       onChange={(e) => setPlayerName(e.target.value)}
                       onBlur={() => loadDepartments()}
-                      placeholder={participantType === "faculty" ? "e.g., Dr. Kavita Sharma" : "e.g., CS Eagles"}
+                      placeholder="e.g., Dr. Kavita Sharma"
                       className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     />
                   </div>

@@ -38,7 +38,7 @@ export function QRCodeModal({ open, sessionId, onClose }: QRCodeModalProps) {
           />
         </div>
         <p className="mb-4 text-xs text-[#656057]">
-          Teams scanning this QR code will automatically join your shared leaderboard.
+          Players scanning this QR code will automatically join your shared leaderboard.
         </p>
         <button
           type="button"
