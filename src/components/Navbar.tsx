@@ -22,58 +22,58 @@ export function Navbar() {
   const hostHref = sessionCode ? `/host?session=${encodeURIComponent(sessionCode)}` : "/host";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#123528]/10 bg-[#f6f2e9]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 sm:py-3.5">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+    <header className="sticky top-0 z-40 border-b border-[#d9a93d]/20 bg-[#0d2b20]/85 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1140px] items-center justify-between gap-2 px-3.5 py-3 sm:gap-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href={playHref}
-            aria-label="Event Pictures Home"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#c9a45c]/50 bg-[#123528] font-serif text-base text-[#f6f2e9] shadow-sm no-underline sm:h-9 sm:w-9 sm:text-lg"
+            aria-label="Faculty Grid Challenge Home"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#d9a93d] bg-[#b3232f] font-serif text-xl font-bold text-[#f1cf7a] shadow-[0_4px_14px_rgba(0,0,0,0.3)] no-underline sm:h-11 sm:w-11"
           >
-            EP
+            ✦
           </Link>
-          <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+          <div className="flex min-w-0 flex-col">
             <Link
               href={playHref}
-              className="truncate font-serif text-xl font-normal tracking-tight text-[#131614] no-underline sm:text-[1.6rem]"
+              className="truncate font-serif text-lg font-bold leading-tight text-[#fffaf0] no-underline sm:text-xl"
             >
-              Event Pictures
+              Faculty Grid Challenge
             </Link>
-            <span className="font-mono text-[0.6rem] uppercase tracking-[0.14em] text-[#a67c37] sm:text-[0.7rem]">
-              Christ Yeshwanthpur
+            <span className="truncate text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-[#f1cf7a]/90 sm:text-[0.7rem]">
+              Christmas · CHRIST Yeshwanthpur
             </span>
           </div>
         </div>
-        <nav className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <nav className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <Link
             href={playHref}
-            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 sm:text-sm ${
               !isAdmin && !isHost
-                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
-                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
+                ? "bg-[#b3232f] text-white shadow-sm"
+                : "text-[#fffaf0]/80 hover:bg-white/10 hover:text-[#fffaf0]"
             }`}
           >
             Play
           </Link>
           <Link
             href={hostHref}
-            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 sm:text-sm ${
               isHost
-                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
-                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
+                ? "bg-[#b3232f] text-white shadow-sm"
+                : "text-[#fffaf0]/80 hover:bg-white/10 hover:text-[#fffaf0]"
             }`}
           >
-            Host Screen
+            Host
           </Link>
           <Link
             href="/admin"
-            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-semibold transition sm:px-4 sm:text-sm ${
+            className={`touch-manipulation rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 sm:text-sm ${
               isAdmin
-                ? "bg-[#123528] text-[#f6f2e9] shadow-xs"
-                : "text-[#656057] hover:bg-[#ebe4d5] hover:text-[#131614]"
+                ? "bg-[#b3232f] text-white shadow-sm"
+                : "text-[#fffaf0]/80 hover:bg-white/10 hover:text-[#fffaf0]"
             }`}
           >
-            Organizer
+            Admin
           </Link>
         </nav>
       </div>

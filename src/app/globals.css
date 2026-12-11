@@ -1,34 +1,118 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-600-italic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme inline {
-  --color-alabaster: #f6f2e9;
-  --color-stone: #ebe4d5;
-  --color-ink: #131614;
-  --color-taupe: #656057;
-  --color-bronze: #a67c37;
-  --color-emerald: #123528;
-  --color-pine: #1b4d38;
-  --color-cranberry: #8c2d2d;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-serif: "Instrument Serif", Georgia, serif;
+  --color-alabaster: #fffaf0;
+  --color-stone: #f6eedb;
+  --color-ink: #1d2a24;
+  --color-taupe: #6c7a72;
+  --color-bronze: #d9a93d;
+  --color-emerald: #0d2b20;
+  --color-pine: #1b4d39;
+  --color-cranberry: #b3232f;
+  --font-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Fraunces", "Playfair Display", Georgia, serif;
   --font-mono: "JetBrains Mono", monospace;
 }
 
 @layer base {
   html,
   body {
-    background-color: #f6f2e9;
-    background-image: radial-gradient(
-      ellipse 85% 45% at 50% 0%,
-      rgba(18, 53, 40, 0.06),
-      transparent 70%
-    );
-    color: #131614;
+    background-color: #0d2b20;
+    background-image:
+      radial-gradient(1200px 600px at 10% -10%, rgba(217, 169, 61, 0.16), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, rgba(179, 35, 47, 0.18), transparent 60%);
+    color: #1d2a24;
     overflow-x: clip;
   }
 }
 
-/* Clockwise radial iris-open reveal (Adlure) */
+.card-festive-ribbon {
+  position: relative;
+}
+.card-festive-ribbon::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  border-radius: 18px 18px 0 0;
+  background: repeating-linear-gradient(
+    135deg,
+    #b3232f 0 14px,
+    #fffaf0 14px 22px,
+    #2f6b4f 22px 36px,
+    #fffaf0 36px 44px
+  );
+  z-index: 20;
+}
+
+.btn-berry {
+  background: #b3232f;
+  color: #ffffff;
+  box-shadow: 0 5px 0 #8f1a24;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.2s;
+}
+.btn-berry:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #8f1a24;
+}
+
+.btn-gold {
+  background: #d9a93d;
+  color: #0d2b20;
+  box-shadow: 0 5px 0 #a87d22;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.2s;
+}
+.btn-gold:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #a87d22;
+}
+
+/* Clockwise radial iris-open reveal */
 @property --cw-sweep {
   syntax: "<angle>";
   inherits: false;
@@ -60,7 +144,7 @@
 
 /* 3D Tile Flip Grid */
 .tile-grid-perspective {
-  perspective: 1100px;
+  perspective: 900px;
 }
 
 .tile-card {
@@ -70,7 +154,7 @@
   aspect-ratio: 1 / 1;
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .tile-card.revealed {
@@ -80,13 +164,20 @@
 .tile-face {
   position: absolute;
   inset: 0;
-  border-radius: 3px;
+  border-radius: 6px;
   backface-visibility: hidden;
   overflow: hidden;
 }
 
 .tile-back {
   transform: rotateY(180deg);
+}
+
+.tile-front-festive {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(241, 207, 122, 0.22) 0 24%, transparent 25%),
+    repeating-linear-gradient(45deg, #1b4d39 0 8px, #123a2b 8px 16px);
+  border: 2px solid rgba(217, 169, 61, 0.55);
 }
 
 @media (prefers-reduced-motion: reduce) {

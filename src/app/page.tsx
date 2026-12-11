@@ -699,22 +699,25 @@ export default function PlayPage() {
                     </button>
                   </div>
                 </div>
-                <h1 className="font-serif text-[1.95rem] leading-[1.06] tracking-tight text-[#131614] sm:text-[clamp(2.1rem,4.2vw,2.9rem)]">
-                  Reveal one patch. <em className="italic text-[#1b4d38]">Name the faculty.</em>
+                <h1 className="font-serif text-[1.95rem] font-bold leading-[1.06] tracking-tight text-[#0d2b20] sm:text-[2.5rem]">
+                  Flip a tile. <em className="italic text-[#b3232f]">Name the faculty.</em>
                 </h1>
-                <p className="mt-2 max-w-[64ch] text-sm text-[#656057] sm:text-[0.96rem]">
+                <p className="mt-2 max-w-[64ch] text-sm text-[#6c7a72] sm:text-[0.96rem]">
                   Enter your name and department, flip a tile, and identify the faculty member.
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#123528]">
-                    1st Tile Free (0 pts)
-                  </span>
-                  <span className="rounded-full border border-[#a67c37]/25 bg-[#f6efe0] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#7a5820]">
-                    2nd+ Tile: Side -10 · Center -20 · Wrong Guess -10
-                  </span>
-                  <span className="rounded-full border border-[#123528]/12 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.68rem] text-[#656057]">
-                    90s Clock · +10 Speed Bonus (≥30s left)
-                  </span>
+                <div className="mt-3.5 grid grid-cols-3 gap-2">
+                  <div className="rounded-xl border border-[#e7dcc3] bg-[#f6eedb] px-2 py-2.5 text-center">
+                    <div className="font-serif text-lg font-bold text-[#b3232f] sm:text-xl">0 pts</div>
+                    <div className="text-[0.68rem] font-medium text-[#6c7a72] sm:text-xs">1st flip free</div>
+                  </div>
+                  <div className="rounded-xl border border-[#e7dcc3] bg-[#f6eedb] px-2 py-2.5 text-center">
+                    <div className="font-serif text-lg font-bold text-[#0d2b20] sm:text-xl">-10 / -20</div>
+                    <div className="text-[0.68rem] font-medium text-[#6c7a72] sm:text-xs">Side / Center</div>
+                  </div>
+                  <div className="rounded-xl border border-[#e7dcc3] bg-[#f6eedb] px-2 py-2.5 text-center">
+                    <div className="font-serif text-lg font-bold text-[#b3232f] sm:text-xl">90s</div>
+                    <div className="text-[0.68rem] font-medium text-[#6c7a72] sm:text-xs">-10 wrong guess</div>
+                  </div>
                 </div>
 
                 {sessionError && (
@@ -972,12 +975,12 @@ export default function PlayPage() {
                       ))}
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2.5">
                     <MagneticButton
                       wrapperClassName="flex-1"
                       onClick={() => startRound()}
                       disabled={starting || !playerName.trim() || !selectedDept}
-                      className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:py-2.5"
+                      className="btn-berry w-full rounded-full px-5 py-3 text-sm font-bold disabled:opacity-45 sm:py-2.5"
                     >
                       {starting ? "Starting..." : "Start Round"}
                     </MagneticButton>
@@ -985,7 +988,7 @@ export default function PlayPage() {
                       onClick={pickRandomDepartment}
                       disabled={starting || !playerName.trim() || departments.length === 0}
                       title="Pick a random unplayed department"
-                      className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-3 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5] disabled:opacity-45 sm:py-2.5"
+                      className="btn-gold rounded-full px-4 py-3 text-sm font-bold disabled:opacity-45 sm:py-2.5"
                     >
                       Random
                     </MagneticButton>
@@ -1002,45 +1005,60 @@ export default function PlayPage() {
               transition={{ duration: 0.25 }}
               className="grid grid-cols-1 items-start gap-5 sm:gap-7 lg:grid-cols-[minmax(300px,510px)_1fr]"
             >
-              {/* Left: Deep Evergreen Editorial Tile Board */}
-              <div className="rounded-[20px] border border-[#c9a45c]/30 bg-gradient-to-b from-[#102920] to-[#0a1a14] p-3.5 text-[#f6f2e9] shadow-[0_24px_48px_-18px_rgba(10,26,20,0.45)] sm:rounded-[22px] sm:p-5">
-                <div className="mb-2.5 flex items-center justify-between gap-2 font-mono text-[0.7rem] text-[#c7c0b2] sm:text-xs">
-                  <span className="truncate rounded-full border border-[#c9a45c]/35 bg-[#c9a45c]/15 px-2.5 py-1 text-[0.7rem] font-medium text-[#e7cf8b] sm:px-3 sm:text-[0.74rem]">
-                    {activeDept}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold tabular-nums ${
-                        remainingSeconds <= 15
-                          ? "border-[#b83b3b]/70 bg-[#8c2d2d]/40 text-[#ffb8b8]"
-                          : "border-[#c9a45c]/35 bg-[#c9a45c]/15 text-[#e7cf8b]"
-                      }`}
-                    >
-                      {remainingSeconds}s
+              {/* Left: Festive Christmas Grid Board */}
+              <SpotlightCard className="p-3.5 sm:p-5">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="inline-block max-w-full truncate rounded-full border border-[#e7dcc3] bg-[#f6eedb] px-3 py-1 text-xs font-bold text-[#0d2b20]">
+                      {activeDept}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setSoundEnabled((s) => !s)}
-                      className="touch-manipulation rounded-full border border-white/15 px-2.5 py-0.5 text-[0.68rem] text-[#c7c0b2] transition hover:border-[#c9a45c] hover:text-white"
-                    >
-                      {soundEnabled ? "Sound On" : "Muted"}
-                    </button>
-                    <span>
-                      {gridSize} × {gridSize}
-                    </span>
+                    <div className="mt-1 flex items-center gap-2 text-[0.7rem] text-[#6c7a72]">
+                      <span>{gridSize} × {gridSize} Grid</span>
+                      <button
+                        type="button"
+                        onClick={() => setSoundEnabled((s) => !s)}
+                        className="touch-manipulation rounded-full border border-[#e7dcc3] bg-[#fffaf0] px-2 py-0.5 text-[0.65rem] font-semibold text-[#1d2a24] hover:border-[#d9a93d]"
+                      >
+                        {soundEnabled ? "Sound On" : "Muted"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="mb-3 h-1 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full transition-all duration-500 ${
-                      remainingSeconds <= 15 ? "bg-[#c84b4b]" : "bg-[#c9a45c]"
-                    }`}
-                    style={{ width: `${Math.max(0, Math.min(100, (remainingSeconds / 90) * 100))}%` }}
-                  />
+                  <div className="flex shrink-0 items-center gap-3">
+                    <div className="text-center">
+                      <div className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#6c7a72]">Score</div>
+                      <div className="font-serif text-2xl font-bold leading-none text-[#b3232f] tabular-nums">
+                        {score}
+                      </div>
+                    </div>
+                    <div className="relative h-14 w-14 shrink-0" aria-label={`${remainingSeconds} seconds remaining`}>
+                      <svg width="56" height="56" viewBox="0 0 64 64" className="-rotate-90">
+                        <circle cx="32" cy="32" r="26" fill="none" stroke="#efe5cc" strokeWidth="6" />
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="26"
+                          fill="none"
+                          stroke="#b3232f"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          strokeDasharray="163.36"
+                          strokeDashoffset={163.36 * (1 - Math.max(0, Math.min(1, remainingSeconds / 90)))}
+                          className="transition-all duration-500"
+                        />
+                      </svg>
+                      <div
+                        className={`absolute inset-0 grid place-items-center font-serif text-lg font-bold tabular-nums ${
+                          remainingSeconds <= 15 ? "animate-pulse text-[#b3232f]" : "text-[#0d2b20]"
+                        }`}
+                      >
+                        {remainingSeconds}
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div
-                  className="tile-grid-perspective grid aspect-square w-full gap-[1.5px] overflow-hidden rounded-[12px] border border-[#c9a45c]/30 bg-[#0b1c15]"
+                  className="tile-grid-perspective grid aspect-square w-full gap-[3px] overflow-hidden rounded-[12px] border-2 border-[#d9a93d]/55 bg-[#0d2b20] p-[2px]"
                   style={{ gridTemplateColumns: `repeat(${gridSize}, 1fr)` }}
                 >
                   {Array.from({ length: totalTiles }, (_, idx) => {
@@ -1058,22 +1076,15 @@ export default function PlayPage() {
                         aria-label={`Tile ${idx + 1}`}
                         className={`tile-card touch-manipulation ${isFlipped ? "revealed cursor-default" : "cursor-pointer"}`}
                       >
-                        <span
-                          className="tile-face flex flex-col items-center justify-center border border-[#c9a45c]/15 font-mono text-xs font-medium tabular-nums text-[#e7cf8b]/90 transition hover:border-[#c9a45c] hover:text-white sm:text-sm"
-                          style={{
-                            background: isCenter
-                              ? "radial-gradient(circle at 30% 25%, #204c3b, #112b21)"
-                              : "radial-gradient(circle at 30% 25%, #163a2d, #0d221a)",
-                          }}
-                        >
+                        <span className="tile-face tile-front-festive flex flex-col items-center justify-center font-serif text-base font-bold tabular-nums text-[#f1cf7a] transition hover:brightness-110 sm:text-xl">
                           <span>{idx + 1}</span>
                           {revealedCount >= 1 && (
-                            <span className="mt-0.5 text-[0.55rem] font-normal text-[#e7cf8b]/70">
+                            <span className="font-sans text-[0.55rem] font-semibold text-[#fffaf0]/80">
                               {isCenter ? "-20" : "-10"}
                             </span>
                           )}
                         </span>
-                        <span className="tile-face tile-back bg-[#f6f2e9]">
+                        <span className="tile-face tile-back bg-[#fffaf0]">
                           {imgUrl ? (
                             <img
                               src={imgUrl}
@@ -1082,7 +1093,7 @@ export default function PlayPage() {
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <span className="flex h-full w-full animate-pulse items-center justify-center bg-[#153126] font-mono text-[0.65rem] text-[#e7cf8b]">
+                            <span className="flex h-full w-full animate-pulse items-center justify-center bg-[#123a2b] font-mono text-[0.65rem] text-[#f1cf7a]">
                               ...
                             </span>
                           )}
@@ -1091,7 +1102,7 @@ export default function PlayPage() {
                     );
                   })}
                 </div>
-              </div>
+              </SpotlightCard>
 
               {/* Right: Score, Hint, Guess Controls & Ledger */}
               <SpotlightCard className="p-4 sm:p-7">
@@ -1185,9 +1196,9 @@ export default function PlayPage() {
                         wrapperClassName="w-full sm:w-auto"
                         onClick={handleGuess}
                         disabled={!canGuess || !selectedFacultyId}
-                        className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:w-auto sm:py-2.5"
+                        className="btn-berry w-full rounded-full px-6 py-3 text-sm font-bold disabled:opacity-45 sm:w-auto sm:py-2.5"
                       >
-                        Submit Guess
+                        Lock Guess
                       </MagneticButton>
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-2.5">
                         <button
@@ -1213,21 +1224,21 @@ export default function PlayPage() {
                 )}
 
                 {resultInfo && (
-                  <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl border border-[#a67c37]/35 bg-[#f6f2e9] p-4 text-center sm:flex-row sm:items-center sm:text-left">
+                  <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl border border-[#e7dcc3] bg-[#f6eedb] p-4 text-center sm:flex-row sm:items-center sm:text-left">
                     <img
                       src={resultInfo.photoUrl}
                       alt="Faculty portrait"
-                      className="animate-clockwise-open h-28 w-28 shrink-0 rounded-xl border-2 border-[#a67c37] object-cover shadow-sm"
+                      className="animate-clockwise-open h-28 w-28 shrink-0 rounded-xl border-[3px] border-[#d9a93d] bg-[#fffaf0] object-contain shadow-sm"
                     />
                     <div className="w-full">
-                      <h3 className="font-serif text-2xl text-[#131614]">{resultInfo.title}</h3>
-                      <p className="mt-1 mb-3 text-sm text-[#656057]">{resultInfo.meta}</p>
+                      <h3 className="font-serif text-2xl font-bold text-[#0d2b20]">{resultInfo.title}</h3>
+                      <p className="mt-1 mb-3 text-sm text-[#6c7a72]">{resultInfo.meta}</p>
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {roundMode === "random" && (
                           <MagneticButton
                             wrapperClassName="w-full sm:w-auto"
                             onClick={() => startRound(activeDept)}
-                            className="w-full rounded-full bg-[#123528] px-5 py-2.5 text-sm font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] sm:w-auto sm:py-2"
+                            className="btn-berry w-full rounded-full px-5 py-2.5 text-sm font-bold sm:w-auto sm:py-2"
                           >
                             Next Person ({activeDept})
                           </MagneticButton>
