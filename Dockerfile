@@ -9,7 +9,6 @@ WORKDIR /app
 RUN pip install --no-cache-dir requests pydantic pillow
 
 COPY agents ./agents
-COPY web ./web
 COPY run.py ./run.py
 
 ENV HOST=0.0.0.0
