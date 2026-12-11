@@ -79,28 +79,48 @@ export default function PlayPage() {
   const [showQrModal, setShowQrModal] = useState(false);
   const [hostView, setHostView] = useState(false);
 
-  function makeSessionCode() {
+  function makeFallbackCode() {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let out = "";
     for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
     return out;
   }
 
+  const requestRailwaySessionCode = async (): Promise<string> => {
+    try {
+      const res = await fetch("/api/session/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.session_id) return String(data.session_id).toUpperCase();
+      }
+    } catch {
+      // fallback only if backend unreachable
+    }
+    return makeFallbackCode();
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const urlCode = (params.get("session") || "").trim().toUpperCase();
-    let sid = urlCode || sessionStorage.getItem("ep_session_id") || "";
-    if (!sid) {
-      sid = makeSessionCode();
-    }
-    sessionStorage.setItem("ep_session_id", sid);
-    if (urlCode !== sid) {
-      const nextUrl = `${window.location.pathname}?session=${encodeURIComponent(sid)}`;
-      window.history.replaceState({}, "", nextUrl);
-    }
-    setSessionId(sid);
-    setJoinCodeInput(sid);
+    let cancelled = false;
+    const initSession = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlCode = (params.get("session") || "").trim().toUpperCase();
+      const storedCode = sessionStorage.getItem("ep_session_id") || "";
+      const sid = urlCode || storedCode || (await requestRailwaySessionCode());
+      if (cancelled) return;
+      sessionStorage.setItem("ep_session_id", sid);
+      if (urlCode !== sid) {
+        const nextUrl = `${window.location.pathname}?session=${encodeURIComponent(sid)}`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+      setSessionId(sid);
+      setJoinCodeInput(sid);
+    };
+    initSession();
 
     const savedTeams = sessionStorage.getItem("ep_teams");
     if (savedTeams) {
@@ -114,6 +134,9 @@ export default function PlayPage() {
         // ignore invalid storage
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const syncTeams = (next: string[], active?: string) => {
@@ -166,8 +189,8 @@ export default function PlayPage() {
     setTimeout(() => setCopiedMsg(""), 2000);
   };
 
-  const handleNewGameSession = () => {
-    const freshSid = makeSessionCode();
+  const handleNewGameSession = async () => {
+    const freshSid = await requestRailwaySessionCode();
     if (typeof window !== "undefined") {
       sessionStorage.setItem("ep_session_id", freshSid);
       sessionStorage.setItem("ep_teams", JSON.stringify(["Team 1"]));
@@ -263,6 +286,9 @@ export default function PlayPage() {
       });
     }, containerRef);
     return () => ctx.revert();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filteredFaculty = useMemo(() => {

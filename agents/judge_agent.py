@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -390,6 +391,23 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             finally:
                 conn.close()
 
+    def create_session_code(_inp: dict[str, Any]) -> dict[str, Any]:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        with _ROUND_LOCK:
+            conn = _get_conn()
+            try:
+                for _ in range(16):
+                    code = "".join(secrets.choice(alphabet) for _ in range(6))
+                    row = conn.execute(
+                        "SELECT 1 FROM rounds WHERE session_id = ? LIMIT 1",
+                        (code,),
+                    ).fetchone()
+                    if not row:
+                        return {"session_id": code}
+                return {"session_id": "".join(secrets.choice(alphabet) for _ in range(6))}
+            finally:
+                conn.close()
+
     return {
         "start_round": start_round,
         "reveal_tile": reveal_tile,
@@ -399,6 +417,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         "get_player_progress": get_player_progress,
         "reset_leaderboard": reset_leaderboard,
         "delete_round": delete_round,
+        "create_session_code": create_session_code,
     }
 
 
@@ -420,6 +439,7 @@ def build_judge_server(host: str = "127.0.0.1", port: int = 8002, catalog_url: s
             {"id": "get_player_progress", "name": "Get Player Department Progress"},
             {"id": "reset_leaderboard", "name": "Reset Event Rounds"},
             {"id": "delete_round", "name": "Remove Round Entry"},
+            {"id": "create_session_code", "name": "Generate Unique Session Code"},
         ],
     }
     return make_a2a_server(host, port, card, make_judge_skills(catalog_url))

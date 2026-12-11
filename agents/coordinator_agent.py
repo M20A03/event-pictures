@@ -126,6 +126,7 @@ def build_coordinator_server(
                 "/api/round/guess": (judge_url, "submit_guess"),
                 "/api/round/forfeit": (judge_url, "forfeit_round"),
                 "/api/round/delete": (judge_url, "delete_round"),
+                "/api/session/new": (judge_url, "create_session_code"),
                 "/api/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/progress": (judge_url, "get_player_progress"),
                 "/api/admin/faculty": (catalog_url, "upsert_faculty"),

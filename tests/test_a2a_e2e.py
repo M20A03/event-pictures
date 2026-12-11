@@ -225,6 +225,15 @@ class TestEventPicturesA2A(unittest.TestCase):
         lb = requests.get(f"{self.base}/api/leaderboard", timeout=5).json()["leaderboard"]
         self.assertEqual(len(lb), 0)
 
+    def test_06_railway_session_new(self) -> None:
+        r1 = requests.post(f"{self.base}/api/session/new", json={}, timeout=5)
+        self.assertEqual(r1.status_code, 200)
+        code1 = r1.json()["session_id"]
+        self.assertEqual(len(code1), 6)
+        r2 = requests.post(f"{self.base}/api/session/new", json={}, timeout=5)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(len(r2.json()["session_id"]), 6)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
