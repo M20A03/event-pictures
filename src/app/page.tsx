@@ -287,17 +287,20 @@ export default function PlayPage() {
 
   const loadDepartments = useCallback(
     async (nameOverride?: string) => {
-      if (!sessionId) return;
       const pName = (nameOverride ?? playerName).trim() || "Guest Team";
       const [dRes, pRes] = await Promise.all([
-        fetch("/api/departments").then((r) => r.json()),
-        fetch("/api/progress", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ player_name: pName, session_id: sessionId }),
-        })
+        fetch("/api/departments")
           .then((r) => r.json())
-          .catch(() => ({ completed_departments: [] })),
+          .catch(() => ({ departments: [] })),
+        sessionId
+          ? fetch("/api/progress", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ player_name: pName, session_id: sessionId }),
+            })
+              .then((r) => r.json())
+              .catch(() => ({ completed_departments: [] }))
+          : Promise.resolve({ completed_departments: [] }),
       ]);
       const avail: DepartmentInfo[] = (dRes.departments || []).filter((d: DepartmentInfo) => d.has_target);
       setDepartments(avail);
@@ -316,9 +319,10 @@ export default function PlayPage() {
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return;
     loadDepartments();
-    loadLeaderboard();
+    if (sessionId) {
+      loadLeaderboard();
+    }
   }, [sessionId, loadDepartments, loadLeaderboard]);
 
   useEffect(() => {
