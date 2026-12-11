@@ -1116,8 +1116,8 @@ export default function PlayPage() {
                     <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-[#656057] sm:text-[0.68rem]">
                       Next Flip
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-[#1b4d38] sm:text-2xl">
-                      {revealedCount === 0 ? "Free" : `-${penaltyPerExtra}`}
+                    <div className="mt-0.5 font-mono text-base font-medium tabular-nums text-[#1b4d38] sm:text-xl">
+                      {revealedCount === 0 ? "Free" : "-10 / -20"}
                     </div>
                   </div>
                 </div>
@@ -1165,7 +1165,7 @@ export default function PlayPage() {
                               key={f.id}
                               type="button"
                               onClick={() => setSelectedFacultyId(f.id)}
-                              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition sm:text-sm ${
+                              className={`touch-manipulation flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
                                 active
                                   ? "bg-[#123528] font-semibold text-[#f6f2e9]"
                                   : "text-[#131614] hover:bg-[#ebe4d5]"

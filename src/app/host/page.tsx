@@ -184,7 +184,7 @@ export default function HostPage() {
                     if (e.key === "Enter") handleLoadCode();
                   }}
                   placeholder="Enter Session Code..."
-                  className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 font-mono text-sm uppercase outline-none focus:border-[#a67c37]"
+                  className="w-full rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-2 text-base uppercase outline-none focus:border-[#a67c37] sm:w-auto sm:py-1.5 sm:text-sm"
                 />
                 <button
                   type="button"
