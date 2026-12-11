@@ -30,9 +30,11 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
 
     def start_round(inp: dict[str, Any]) -> dict[str, Any]:
         session_id = (inp.get("session_id") or "default").strip() or "default"
-        player_name = (inp.get("player_name") or "Guest Team").strip() or "Guest Team"
+        player_name = (inp.get("player_name") or "").strip()
         department = (inp.get("department") or "").strip()
         mode = (inp.get("mode") or "random").strip().lower()
+        if not player_name:
+            raise ValueError("player_name is required")
         if not department:
             raise ValueError("department is required")
 
@@ -339,34 +341,31 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
 
     def get_leaderboard(inp: dict[str, Any]) -> dict[str, Any]:
         session_id = (inp.get("session_id") or "").strip()
+        department = (inp.get("department") or "").strip()
+        clauses = ["status = 'won'"]
+        params: list[Any] = []
+        if session_id:
+            clauses.append("session_id = ?")
+            params.append(session_id)
+        if department:
+            clauses.append("department = ?")
+            params.append(department)
+        where_sql = " AND ".join(clauses)
         with _ROUND_LOCK:
             conn = _get_conn()
             try:
-                if session_id:
-                    rows = conn.execute(
-                        """
-                        SELECT id AS round_id, player_name, department, grid_size, score,
-                               json_array_length(revealed_tiles) AS tiles_used,
-                               updated_at
-                        FROM rounds
-                        WHERE status = 'won' AND session_id = ?
-                        ORDER BY score DESC, tiles_used ASC, updated_at ASC
-                        LIMIT 20
-                        """,
-                        (session_id,),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        """
-                        SELECT id AS round_id, player_name, department, grid_size, score,
-                               json_array_length(revealed_tiles) AS tiles_used,
-                               updated_at
-                        FROM rounds
-                        WHERE status = 'won'
-                        ORDER BY score DESC, tiles_used ASC, updated_at ASC
-                        LIMIT 20
-                        """
-                    ).fetchall()
+                rows = conn.execute(
+                    f"""
+                    SELECT id AS round_id, player_name, department, grid_size, score,
+                           json_array_length(revealed_tiles) AS tiles_used,
+                           updated_at
+                    FROM rounds
+                    WHERE {where_sql}
+                    ORDER BY score DESC, tiles_used ASC, updated_at ASC
+                    LIMIT 25
+                    """,
+                    tuple(params),
+                ).fetchall()
                 return {"leaderboard": [dict(r) for r in rows]}
             finally:
                 conn.close()
@@ -443,12 +442,8 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                             "INSERT INTO sessions (code, status, created_at) VALUES (?, 'active', ?)",
                             (code, now),
                         )
-                        conn.execute(
-                            "INSERT OR IGNORE INTO session_teams (session_code, team_name, created_at) VALUES (?, 'Team 1', ?)",
-                            (code, now),
-                        )
                         conn.commit()
-                        return {"session_id": code, "teams": ["Team 1"], "status": "active"}
+                        return {"session_id": code, "teams": [], "status": "active"}
                 raise ValueError("Unable to allocate unique session code")
             finally:
                 conn.close()
@@ -467,7 +462,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                     "SELECT team_name FROM session_teams WHERE session_code = ? ORDER BY created_at ASC, team_name ASC",
                     (code,),
                 ).fetchall()
-                teams = [r["team_name"] for r in team_rows] or ["Team 1"]
+                teams = [r["team_name"] for r in team_rows]
                 return {"session_id": code, "status": s_row["status"], "teams": teams}
             finally:
                 conn.close()
@@ -507,8 +502,6 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 elif action == "remove":
                     if not team_name:
                         raise ValueError("team_name is required")
-                    if len(current) <= 1:
-                        raise ValueError("At least one team must remain in the session")
                     conn.execute(
                         "DELETE FROM session_teams WHERE session_code = ? AND team_name = ?",
                         (code, team_name),
@@ -531,7 +524,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                         (code,),
                     ).fetchall()
                 ]
-                return {"session_id": code, "teams": updated or ["Team 1"]}
+                return {"session_id": code, "teams": updated}
             finally:
                 conn.close()
 
@@ -666,7 +659,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 ).fetchall()
                 return {
                     "session_id": code,
-                    "teams": teams or ["Team 1"],
+                    "teams": teams,
                     "active_round": active_round,
                     "leaderboard": [dict(r) for r in lb_rows],
                     "config": cfg,

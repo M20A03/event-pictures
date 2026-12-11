@@ -19,12 +19,13 @@ export default function PlayPage() {
   const [sessionId, setSessionId] = useState<string>("");
   const [joinCodeInput, setJoinCodeInput] = useState<string>("");
   const [copiedMsg, setCopiedMsg] = useState<string>("");
-  const [teams, setTeams] = useState<string[]>(["Team 1"]);
+  const [teams, setTeams] = useState<string[]>([]);
   const [newTeamInput, setNewTeamInput] = useState("");
-  const [playerName, setPlayerName] = useState("Team 1");
+  const [playerName, setPlayerName] = useState("");
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
   const [completedDepts, setCompletedDepts] = useState<Set<string>>(new Set());
   const [selectedDept, setSelectedDept] = useState("");
+  const [leaderboardDept, setLeaderboardDept] = useState("");
   const [gridOverride, setGridOverride] = useState("default");
   const [roundMode, setRoundMode] = useState<"random" | "allotted">("random");
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -74,7 +75,7 @@ export default function PlayPage() {
     }
     return {
       session_id: String(data.session_id).toUpperCase(),
-      teams: Array.isArray(data.teams) && data.teams.length > 0 ? data.teams : ["Team 1"],
+      teams: Array.isArray(data.teams) ? data.teams : [],
     };
   };
 
@@ -90,7 +91,7 @@ export default function PlayPage() {
         const targetCode = urlCode || storedCode;
 
         let sid = "";
-        let serverTeams: string[] = ["Team 1"];
+        let serverTeams: string[] = [];
 
         if (targetCode) {
           const joinRes = await fetch("/api/session/join", {
@@ -101,7 +102,7 @@ export default function PlayPage() {
           const joinData = await joinRes.json().catch(() => ({}));
           if (joinRes.ok && joinData?.session_id) {
             sid = String(joinData.session_id).toUpperCase();
-            serverTeams = Array.isArray(joinData.teams) && joinData.teams.length > 0 ? joinData.teams : ["Team 1"];
+            serverTeams = Array.isArray(joinData.teams) ? joinData.teams : [];
           } else {
             const created = await requestRailwaySessionCode();
             sid = created.session_id;
@@ -126,7 +127,7 @@ export default function PlayPage() {
         setSessionId(sid);
         setJoinCodeInput(sid);
         setTeams(serverTeams);
-        setPlayerName((prev) => (serverTeams.includes(prev) ? prev : serverTeams[0]));
+        setPlayerName((prev) => (serverTeams.includes(prev) ? prev : serverTeams[0] || ""));
 
         // Recover active round if participant refreshed mid-game
         const savedRoundId = sessionStorage.getItem("ep_active_round_id");
@@ -213,9 +214,9 @@ export default function PlayPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to remove team");
-      const next: string[] = data.teams || ["Team 1"];
+      const next: string[] = data.teams || [];
       setTeams(next);
-      if (playerName === name) setPlayerName(next[0]);
+      if (playerName === name) setPlayerName(next[0] || "");
     } catch (err) {
       setSessionError(err instanceof Error ? err.message : "Failed to remove team");
     }
@@ -238,11 +239,11 @@ export default function PlayPage() {
         sessionStorage.removeItem("ep_active_round_id");
         window.history.replaceState({}, "", `${window.location.pathname}?session=${encodeURIComponent(clean)}`);
       }
-      const nextTeams: string[] = data.teams || ["Team 1"];
+      const nextTeams: string[] = data.teams || [];
       setSessionId(clean);
       setJoinCodeInput(clean);
       setTeams(nextTeams);
-      setPlayerName(nextTeams[0]);
+      setPlayerName(nextTeams[0] || "");
       setCompletedDepts(new Set());
       setLeaderboard([]);
       setCopiedMsg(`Joined ${clean}`);
@@ -265,7 +266,7 @@ export default function PlayPage() {
       setSessionId(freshSid);
       setJoinCodeInput(freshSid);
       setTeams(created.teams);
-      setPlayerName(created.teams[0]);
+      setPlayerName(created.teams[0] || "");
       setCompletedDepts(new Set());
       setLeaderboard([]);
     } catch (err) {
@@ -287,12 +288,12 @@ export default function PlayPage() {
 
   const loadDepartments = useCallback(
     async (nameOverride?: string) => {
-      const pName = (nameOverride ?? playerName).trim() || "Guest Team";
+      const pName = (nameOverride ?? playerName).trim();
       const [dRes, pRes] = await Promise.all([
         fetch("/api/departments")
           .then((r) => r.json())
           .catch(() => ({ departments: [] })),
-        sessionId
+        sessionId && pName
           ? fetch("/api/progress", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -305,18 +306,19 @@ export default function PlayPage() {
       const avail: DepartmentInfo[] = (dRes.departments || []).filter((d: DepartmentInfo) => d.has_target);
       setDepartments(avail);
       setCompletedDepts(new Set(pRes.completed_departments || []));
-      setSelectedDept((prev) => (prev && avail.some((a) => a.name === prev) ? prev : avail[0]?.name || ""));
+      setSelectedDept((prev) => (prev && avail.some((a) => a.name === prev) ? prev : ""));
     },
     [playerName, sessionId]
   );
 
   const loadLeaderboard = useCallback(async () => {
     if (!sessionId) return;
-    const res = await fetch(`/api/leaderboard?session_id=${encodeURIComponent(sessionId)}`).then((r) =>
-      r.json()
-    );
+    const deptQuery = leaderboardDept ? `&department=${encodeURIComponent(leaderboardDept)}` : "";
+    const res = await fetch(
+      `/api/leaderboard?session_id=${encodeURIComponent(sessionId)}${deptQuery}`
+    ).then((r) => r.json());
     setLeaderboard(res.leaderboard || []);
-  }, [sessionId]);
+  }, [sessionId, leaderboardDept]);
 
   useEffect(() => {
     loadDepartments();
@@ -361,13 +363,30 @@ export default function PlayPage() {
   }, [filteredFaculty]);
 
   const startRound = async (deptToPlay?: string) => {
+    const cleanName = playerName.trim();
     const dept = deptToPlay || selectedDept;
-    if (!dept) return;
+    if (!cleanName || !dept) {
+      setSessionError("Please enter your name and select your department before playing.");
+      return;
+    }
+    setSessionError("");
     setStarting(true);
     try {
+      // Auto-register player/team in backend session if not already listed
+      if (sessionId && !teams.some((t) => t.toLowerCase() === cleanName.toLowerCase())) {
+        const tRes = await fetch("/api/session/teams", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sessionId, action: "add", team_name: cleanName }),
+        });
+        if (tRes.ok) {
+          const tData = await tRes.json();
+          setTeams(tData.teams || []);
+        }
+      }
       const payload: Record<string, unknown> = {
         session_id: sessionId || "default",
-        player_name: playerName.trim() || "Guest Team",
+        player_name: cleanName,
         department: dept,
         mode: roundMode,
       };
@@ -384,6 +403,7 @@ export default function PlayPage() {
 
       setRoundId(data.round_id);
       setActiveDept(data.department);
+      setLeaderboardDept(data.department);
       setGridSize(data.grid_size);
       setTotalTiles(data.total_tiles);
       setPenaltyPerExtra(data.penalty_per_extra_tile);
@@ -744,28 +764,32 @@ export default function PlayPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {teams.map((t) => {
-                      const active = playerName === t;
-                      return (
-                        <div
-                          key={t}
-                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                            active
-                              ? "border-[#123528] bg-[#123528] text-[#f6f2e9] ring-2 ring-[#c9a45c]/35"
-                              : "border-[#123528]/15 bg-[#fffdf8] text-[#131614] hover:border-[#a67c37]/50"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPlayerName(t);
-                              loadDepartments(t);
-                            }}
-                            className="touch-manipulation cursor-pointer bg-transparent p-0 text-inherit"
+                    {teams.length === 0 ? (
+                      <span className="text-xs text-[#656057]">
+                        No players or teams registered yet. Enter your name and department below to start.
+                      </span>
+                    ) : (
+                      teams.map((t) => {
+                        const active = playerName === t;
+                        return (
+                          <div
+                            key={t}
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                              active
+                                ? "border-[#123528] bg-[#123528] text-[#f6f2e9] ring-2 ring-[#c9a45c]/35"
+                                : "border-[#123528]/15 bg-[#fffdf8] text-[#131614] hover:border-[#a67c37]/50"
+                            }`}
                           >
-                            {t}
-                          </button>
-                          {(teams.length > 1 || t !== "Team 1") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPlayerName(t);
+                                loadDepartments(t);
+                              }}
+                              className="touch-manipulation cursor-pointer bg-transparent p-0 text-inherit"
+                            >
+                              {t}
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleRemoveTeam(t)}
@@ -774,45 +798,53 @@ export default function PlayPage() {
                             >
                               ×
                             </button>
-                          )}
-                        </div>
-                      );
-                    })}
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
                 <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                      Team / Player Name
+                      Your Name / Team *
                     </label>
                     <input
                       type="text"
+                      required
                       value={playerName}
                       onChange={(e) => setPlayerName(e.target.value)}
                       onBlur={() => loadDepartments()}
-                      placeholder="e.g., Team Pine"
+                      placeholder="Enter your name (required)"
                       className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     />
                   </div>
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                      Department
+                      Your Department *
                     </label>
                     <select
+                      required
                       value={selectedDept}
-                      onChange={(e) => setSelectedDept(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedDept(e.target.value);
+                        setLeaderboardDept(e.target.value);
+                      }}
                       className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     >
                       {departments.length === 0 ? (
                         <option value="">Loading departments...</option>
                       ) : (
-                        departments.map((d) => (
-                          <option key={d.name} value={d.name}>
-                            {d.name} ({d.grid_size}×{d.grid_size}, {d.faculty_count} faculty)
-                            {completedDepts.has(d.name) ? " [Completed]" : ""}
-                          </option>
-                        ))
+                        <>
+                          <option value="">Select your department...</option>
+                          {departments.map((d) => (
+                            <option key={d.name} value={d.name}>
+                              {d.name} ({d.grid_size}×{d.grid_size}, {d.faculty_count} faculty)
+                              {completedDepts.has(d.name) ? " [Completed]" : ""}
+                            </option>
+                          ))}
+                        </>
                       )}
                     </select>
                   </div>
@@ -869,14 +901,14 @@ export default function PlayPage() {
                     <MagneticButton
                       wrapperClassName="flex-1"
                       onClick={() => startRound()}
-                      disabled={starting || !selectedDept}
+                      disabled={starting || !playerName.trim() || !selectedDept}
                       className="w-full rounded-full bg-[#123528] px-5 py-3 text-sm font-semibold text-[#f6f2e9] shadow-sm transition hover:bg-[#1b4d38] disabled:opacity-45 sm:py-2.5"
                     >
                       {starting ? "Starting..." : "Start Round"}
                     </MagneticButton>
                     <MagneticButton
                       onClick={pickRandomDepartment}
-                      disabled={starting || departments.length === 0}
+                      disabled={starting || !playerName.trim() || departments.length === 0}
                       title="Pick a random unplayed department"
                       className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-3 text-sm font-semibold text-[#131614] transition hover:bg-[#ebe4d5] disabled:opacity-45 sm:py-2.5"
                     >
@@ -1146,7 +1178,14 @@ export default function PlayPage() {
           )}
         </AnimatePresence>
 
-        <Leaderboard leaderboard={leaderboard} sessionId={sessionId} onRefresh={loadLeaderboard} />
+        <Leaderboard
+          leaderboard={leaderboard}
+          sessionId={sessionId}
+          onRefresh={loadLeaderboard}
+          departments={departments}
+          deptFilter={leaderboardDept}
+          onDeptFilterChange={setLeaderboardDept}
+        />
       </main>
 
       <QRCodeModal open={showQrModal} sessionId={sessionId} onClose={() => setShowQrModal(false)} />

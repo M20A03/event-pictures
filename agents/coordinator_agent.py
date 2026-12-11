@@ -208,7 +208,8 @@ def build_coordinator_server(
             if path == "/api/leaderboard":
                 qs = parse_qs(urlparse(raw_path).query)
                 sid = (qs.get("session_id") or [""])[0]
-                data = client.call(judge_url, "get_leaderboard", {"session_id": sid})
+                dept = (qs.get("department") or [""])[0]
+                data = client.call(judge_url, "get_leaderboard", {"session_id": sid, "department": dept})
                 send_json(handler, 200, data)
                 return True
             if path == "/api/a2a/agents":

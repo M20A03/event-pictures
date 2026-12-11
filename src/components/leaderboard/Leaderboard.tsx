@@ -1,15 +1,25 @@
 "use client";
 
 import { SpotlightCard } from "@/components/SpotlightCard";
-import type { LeaderboardRow } from "@/lib/types";
+import type { DepartmentInfo, LeaderboardRow } from "@/lib/types";
 
 interface LeaderboardProps {
   leaderboard: LeaderboardRow[];
   sessionId: string;
   onRefresh: () => void;
+  departments?: DepartmentInfo[];
+  deptFilter?: string;
+  onDeptFilterChange?: (dept: string) => void;
 }
 
-export function Leaderboard({ leaderboard, sessionId, onRefresh }: LeaderboardProps) {
+export function Leaderboard({
+  leaderboard,
+  sessionId,
+  onRefresh,
+  departments = [],
+  deptFilter = "",
+  onDeptFilterChange,
+}: LeaderboardProps) {
   const handleExportCsv = () => {
     const header = ["Rank", "Team", "Department", "Grid", "Tiles Used", "Score"];
     const rows = leaderboard.map((r, i) => [
@@ -50,7 +60,22 @@ export function Leaderboard({ leaderboard, sessionId, onRefresh }: LeaderboardPr
             Shared Session: <strong className="text-[#123528]">{sessionId || "..."}</strong>
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onDeptFilterChange && departments.length > 0 && (
+            <select
+              value={deptFilter}
+              onChange={(e) => onDeptFilterChange(e.target.value)}
+              aria-label="Filter scoreboard by department"
+              className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1.5 text-xs font-medium text-[#131614] outline-none focus:border-[#a67c37] sm:text-sm"
+            >
+              <option value="">All Departments</option>
+              {departments.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          )}
           {leaderboard.length > 0 && (
             <button
               type="button"

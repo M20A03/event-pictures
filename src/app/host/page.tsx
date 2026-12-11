@@ -5,13 +5,22 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { Leaderboard } from "@/components/leaderboard/Leaderboard";
-import type { HostState } from "@/lib/types";
+import type { DepartmentInfo, HostState } from "@/lib/types";
 
 export default function HostPage() {
   const [sessionId, setSessionId] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [hostState, setHostState] = useState<HostState | null>(null);
+  const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
+  const [deptFilter, setDeptFilter] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/departments")
+      .then((r) => r.json())
+      .then((d) => setDepartments((d.departments || []).filter((x: DepartmentInfo) => x.has_target)))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -76,7 +85,10 @@ export default function HostPage() {
     }
   };
 
-  const leaderboard = hostState?.leaderboard || [];
+  const rawLeaderboard = hostState?.leaderboard || [];
+  const leaderboard = deptFilter
+    ? rawLeaderboard.filter((r) => r.department === deptFilter)
+    : rawLeaderboard;
   const active = hostState?.active_round || null;
   const shareUrl =
     typeof window !== "undefined"
@@ -224,6 +236,9 @@ export default function HostPage() {
           leaderboard={leaderboard}
           sessionId={sessionId}
           onRefresh={() => fetchHostState(sessionId)}
+          departments={departments}
+          deptFilter={deptFilter}
+          onDeptFilterChange={setDeptFilter}
         />
       </main>
     </>

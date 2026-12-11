@@ -327,7 +327,15 @@ class TestEventPicturesA2A(unittest.TestCase):
         # Create session, add/remove backend teams, recover active round
         created = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()
         sid = created["session_id"]
-        self.assertEqual(created["teams"], ["Team 1"])
+        self.assertEqual(created["teams"], [])
+
+        # Starting round without player_name must fail (compulsory name)
+        no_name = requests.post(
+            f"{self.base}/api/round/start",
+            json={"player_name": "", "department": "Computer Science", "session_id": sid},
+            timeout=5,
+        )
+        self.assertEqual(no_name.status_code, 400)
 
         add_res = requests.post(
             f"{self.base}/api/session/teams",
