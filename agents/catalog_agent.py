@@ -227,8 +227,97 @@ def init_db() -> None:
             conn.close()
 
 
+def _remove_portrait_background(im: Any) -> Any:
+    """Remove solid/wall backdrop via edge-connected BFS flood-fill into a 600x600 RGBA PNG."""
+    from collections import deque
+    from PIL import Image, ImageFilter, ImageOps
+
+    has_existing_alpha = "A" in im.getbands() and im.getchannel("A").getextrema()[0] < 240
+    fitted = ImageOps.contain(im.convert("RGBA"), (600, 600), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (600, 600), (0, 0, 0, 0))
+    ox = (600 - fitted.width) // 2
+    oy = (600 - fitted.height) // 2
+    canvas.paste(fitted, (ox, oy), fitted)
+    if has_existing_alpha:
+        return canvas
+
+    # Run fast BFS flood-fill at 200x200 on the pasted subject region
+    small_w, small_h = 200, 200
+    small = canvas.resize((small_w, small_h), Image.Resampling.BILINEAR)
+    px = small.load()
+    sx0 = max(0, (ox * small_w) // 600)
+    sy0 = max(0, (oy * small_h) // 600)
+    sx1 = min(small_w - 1, ((ox + fitted.width) * small_w) // 600 - 1)
+    sy1 = min(small_h - 1, ((oy + fitted.height) * small_h) // 600 - 1)
+
+    border_samples: list[tuple[int, int, int]] = []
+    for x in range(sx0, sx1 + 1):
+        r, g, b, a = px[x, sy0]
+        if a > 200:
+            border_samples.append((r, g, b))
+    for y in range(sy0, sy1 + 1):
+        for bx in (sx0, sx1):
+            r, g, b, a = px[bx, y]
+            if a > 200:
+                border_samples.append((r, g, b))
+
+    if not border_samples:
+        return canvas
+
+    border_samples.sort()
+    mid = len(border_samples) // 2
+    bg_r = sorted(c[0] for c in border_samples)[mid]
+    bg_g = sorted(c[1] for c in border_samples)[mid]
+    bg_b = sorted(c[2] for c in border_samples)[mid]
+
+    def _dist2(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> int:
+        return (c1[0] - c2[0]) ** 2 + (c1[1] - c2[1]) ** 2 + (c1[2] - c2[2]) ** 2
+
+    visited = bytearray(small_w * small_h)
+    bg_mask = bytearray(small_w * small_h)
+    q: deque[tuple[int, int]] = deque()
+    max_bg_dist2 = 48 * 48
+    max_step_dist2 = 22 * 22
+
+    # Seed top, left, and right edges of the fitted photo (avoid bottom center torso)
+    for x in range(sx0, sx1 + 1):
+        idx = sy0 * small_w + x
+        visited[idx] = 1
+        q.append((x, sy0))
+    for y in range(sy0, sy1 + 1):
+        for bx in (sx0, sx1):
+            idx = y * small_w + bx
+            if not visited[idx]:
+                visited[idx] = 1
+                q.append((bx, y))
+
+    while q:
+        cx, cy = q.popleft()
+        cr, cg, cb, ca = px[cx, cy]
+        if ca < 128 or _dist2((cr, cg, cb), (bg_r, bg_g, bg_b)) <= max_bg_dist2:
+            bg_mask[cy * small_w + cx] = 1
+            for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                if sx0 <= nx <= sx1 and sy0 <= ny <= sy1:
+                    nidx = ny * small_w + nx
+                    if not visited[nidx]:
+                        nr, ng, nb, na = px[nx, ny]
+                        if na < 128 or _dist2((nr, ng, nb), (cr, cg, cb)) <= max_step_dist2:
+                            visited[nidx] = 1
+                            q.append((nx, ny))
+
+    alpha_small = Image.new("L", (small_w, small_h), 0)
+    apx = alpha_small.load()
+    for y in range(sy0, sy1 + 1):
+        for x in range(sx0, sx1 + 1):
+            if not bg_mask[y * small_w + x] and px[x, y][3] >= 128:
+                apx[x, y] = 255
+    alpha_full = alpha_small.filter(ImageFilter.GaussianBlur(1.1)).resize((600, 600), Image.Resampling.BILINEAR)
+    canvas.putalpha(alpha_full)
+    return canvas
+
+
 def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = "center") -> Path:
-    """Standardize photo to 600x600 square PNG and slice into 4x4 and 5x5 tile grids."""
+    """Standardize whole teacher portrait to 600x600 RGBA PNG (background removed) and slice into 4x4 and 5x5 tiles."""
     std_path = PHOTOS_DIR / f"{faculty_id}.png"
     try:
         from PIL import Image, ImageOps
@@ -240,17 +329,8 @@ def _slice_photo_with_ffmpeg(src_path: Path, faculty_id: str, crop_focus: str = 
             w, h = im.size
             if w <= 0 or h <= 0 or w > MAX_IMAGE_DIM or h > MAX_IMAGE_DIM or (w * h) > MAX_IMAGE_PIXELS:
                 raise ValueError("Image dimensions exceed maximum allowed limits (8000x8000)")
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            w, h = im.size
-            side = min(w, h)
-            left = (w - side) // 2
-            if crop_focus == "top":
-                top = 0
-            elif crop_focus == "bottom":
-                top = h - side
-            else:
-                top = (h - side) // 2
-            square = im.crop((left, top, left + side, top + side)).resize((600, 600), Image.Resampling.LANCZOS)
+            transposed = ImageOps.exif_transpose(im)
+            square = _remove_portrait_background(transposed)
             square.save(std_path, format="PNG")
             for grid_size in (4, 5):
                 tile_px = 600 // grid_size
@@ -654,6 +734,23 @@ def handle_get_full_photo(inp: dict[str, Any]) -> dict[str, Any]:
     return {"faculty_id": fid, "data_url": f"data:image/png;base64,{b64}"}
 
 
+def handle_reprocess_backgrounds(_: dict[str, Any]) -> dict[str, Any]:
+    """Convert existing faculty photos to transparent RGBA PNGs and re-slice 4x4 and 5x5 tiles."""
+    with _DB_LOCK:
+        conn = _get_conn()
+        try:
+            rows = conn.execute("SELECT id, photo_path FROM faculty").fetchall()
+        finally:
+            conn.close()
+    processed = 0
+    for row in rows:
+        p = Path(row["photo_path"])
+        if p.is_file():
+            _slice_photo_with_ffmpeg(p, row["id"], crop_focus="center")
+            processed += 1
+    return {"processed": processed}
+
+
 def build_catalog_server(host: str = "127.0.0.1", port: int = 8001):
     init_db()
     card = {
@@ -677,6 +774,7 @@ def build_catalog_server(host: str = "127.0.0.1", port: int = 8001):
             {"id": "get_full_photo", "name": "Get Full Faculty Photo"},
             {"id": "get_config", "name": "Get Game Configuration"},
             {"id": "update_config", "name": "Update Game Configuration"},
+            {"id": "reprocess_backgrounds", "name": "Remove Photo Backgrounds and Re-slice PNGs"},
         ],
     }
     skills = {
@@ -693,5 +791,6 @@ def build_catalog_server(host: str = "127.0.0.1", port: int = 8001):
         "get_full_photo": handle_get_full_photo,
         "get_config": handle_get_config,
         "update_config": handle_update_config,
+        "reprocess_backgrounds": handle_reprocess_backgrounds,
     }
     return make_a2a_server(host, port, card, skills)

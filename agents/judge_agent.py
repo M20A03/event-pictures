@@ -181,10 +181,12 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
 
                     if not already:
                         revealed.append(tile_index)
-                        # First clue/tile is free (0 deduction); subsequent reveals cost points
+                        # First tile is free (0 deduction); from 2nd tile: center tiles cost -20, side tiles cost -10
                         if len(revealed) > 1:
-                            cfg = client.call(catalog_url, "get_config", {})
-                            deduction = _penalty_per_extra_tile(grid_size, cfg)
+                            r_idx = tile_index // grid_size
+                            c_idx = tile_index % grid_size
+                            is_center = (1 <= r_idx <= grid_size - 2) and (1 <= c_idx <= grid_size - 2)
+                            deduction = 20 if is_center else 10
                             score = max(0, score - deduction)
 
                     conn.execute(
@@ -272,12 +274,16 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                     new_status = "won" if correct else "active"
                     score = int(row["score"])
                     speed_bonus = 0
+                    wrong_guess_deduction = 0
                     cfg = client.call(catalog_url, "get_config", {})
                     bonus_thr = int(cfg.get("speed_bonus_threshold", 30))
                     bonus_pts = int(cfg.get("speed_bonus_points", 10))
                     if correct and remaining >= bonus_thr:
                         speed_bonus = bonus_pts
                         score += speed_bonus
+                    elif not correct:
+                        wrong_guess_deduction = 10
+                        score = max(0, score - wrong_guess_deduction)
                     faculty_id = row["faculty_id"]
 
                     conn.execute(
@@ -310,6 +316,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             "can_guess": (not correct) and (len(revealed) > guesses_used),
             "score": score,
             "speed_bonus": speed_bonus,
+            "wrong_guess_deduction": wrong_guess_deduction,
             "remaining_seconds": remaining,
             "status": new_status,
         }

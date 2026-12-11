@@ -340,6 +340,34 @@ export default function AdminPage() {
     }
   };
 
+  const handleDeleteSessionPlayer = async (code: string, playerName: string, playerDept: string) => {
+    try {
+      await adminPost("/api/admin/session/player/delete", {
+        session_id: code,
+        action: "remove",
+        team_name: playerName,
+        player_department: playerDept,
+      });
+      setStatusMsg({ text: `Removed ${playerName} from session ${code}.`, isError: false });
+      handleViewSessionRecords(code);
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Failed to remove player", isError: true });
+    }
+  };
+
+  const handleReprocessBackgrounds = async () => {
+    setUploading(true);
+    try {
+      const data = await adminPost("/api/admin/reprocess-backgrounds", {});
+      setStatusMsg({ text: `Converted ${data.processed ?? 0} photos to transparent PNGs.`, isError: false });
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Reprocess failed", isError: true });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleDeleteSession = async (code: string) => {
     if (typeof window !== "undefined" && !window.confirm(`Delete session ${code} and all its players & round records?`)) {
       return;
@@ -638,10 +666,26 @@ export default function AdminPage() {
                         {selectedSessionRecords.players.map((p, idx) => (
                           <span
                             key={`${p.player_name}-${p.player_department}-${idx}`}
-                            className="rounded-full border border-[#123528]/15 bg-white px-2.5 py-1 text-xs font-medium text-[#131614]"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#123528]/15 bg-white px-2.5 py-1 text-xs font-medium text-[#131614]"
                           >
-                            {p.player_name}
-                            {p.player_department ? ` · ${p.player_department}` : ""}
+                            <span>
+                              {p.player_name}
+                              {p.player_department ? ` · ${p.player_department}` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDeleteSessionPlayer(
+                                  selectedSessionRecords.session.code,
+                                  p.player_name,
+                                  p.player_department
+                                )
+                              }
+                              aria-label={`Remove ${p.player_name}`}
+                              className="rounded-full px-1 font-bold text-[#8c2d2d] hover:bg-[#fbecec]"
+                            >
+                              ×
+                            </button>
                           </span>
                         ))}
                       </div>
@@ -878,6 +922,14 @@ export default function AdminPage() {
                           className="hidden"
                         />
                       </label>
+                      <button
+                        type="button"
+                        onClick={handleReprocessBackgrounds}
+                        disabled={uploading || bulkUploading}
+                        className="rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-4 py-2 text-xs font-semibold text-[#123528] transition hover:bg-[#dcebe2] disabled:opacity-50"
+                      >
+                        Clean Photo Backgrounds (PNG)
+                      </button>
                     </div>
                     <p className="text-xs text-[#656057]">
                       Bulk upload uses the Department, Specialization, Grid, and Crop Focus above, and derives each faculty name from its filename.

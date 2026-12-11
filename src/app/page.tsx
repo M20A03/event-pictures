@@ -577,10 +577,11 @@ export default function PlayPage() {
         loadLeaderboard();
       } else {
         playWrongSound(soundEnabled);
+        setScore(data.score);
         setCanGuess(data.can_guess);
-        setClueLog((prev) => [...prev, `Guessed ${facLabel} — Incorrect`]);
+        setClueLog((prev) => [...prev, `Guessed ${facLabel} — Incorrect (-${data.wrong_guess_deduction ?? 10} pts)`]);
         setFeedback({
-          msg: `Not quite! Flip another tile for your next clue (-${penaltyPerExtra} pts).`,
+          msg: `Not quite (-${data.wrong_guess_deduction ?? 10} pts)! Flip another tile for your next clue.`,
           tone: "error",
         });
       }
@@ -709,7 +710,7 @@ export default function PlayPage() {
                     1st Tile Free (0 pts)
                   </span>
                   <span className="rounded-full border border-[#a67c37]/25 bg-[#f6efe0] px-3 py-1 font-mono text-[0.68rem] font-medium text-[#7a5820]">
-                    Extra Tiles: -10 (4×4) / -8 (5×5)
+                    2nd+ Tile: Side -10 · Center -20 · Wrong Guess -10
                   </span>
                   <span className="rounded-full border border-[#123528]/12 bg-[#f6f2e9] px-3 py-1 font-mono text-[0.68rem] text-[#656057]">
                     90s Clock · +10 Speed Bonus (≥30s left)
@@ -1039,13 +1040,16 @@ export default function PlayPage() {
                 </div>
 
                 <div
-                  className="tile-grid-perspective grid aspect-square w-full gap-[4px] sm:gap-[7px]"
+                  className="tile-grid-perspective grid aspect-square w-full gap-[1.5px] overflow-hidden rounded-[12px] border border-[#c9a45c]/30 bg-[#0b1c15]"
                   style={{ gridTemplateColumns: `repeat(${gridSize}, 1fr)` }}
                 >
                   {Array.from({ length: totalTiles }, (_, idx) => {
                     const imgUrl = revealedTiles[idx];
                     const isPending = pendingTiles.has(idx);
                     const isFlipped = Boolean(imgUrl) || isPending;
+                    const rIdx = Math.floor(idx / gridSize);
+                    const cIdx = idx % gridSize;
+                    const isCenter = rIdx >= 1 && rIdx <= gridSize - 2 && cIdx >= 1 && cIdx <= gridSize - 2;
                     return (
                       <button
                         key={idx}
@@ -1055,14 +1059,21 @@ export default function PlayPage() {
                         className={`tile-card touch-manipulation ${isFlipped ? "revealed cursor-default" : "cursor-pointer"}`}
                       >
                         <span
-                          className="tile-face flex items-center justify-center rounded-[7px] border border-[#c9a45c]/25 font-mono text-xs font-medium tabular-nums text-[#e7cf8b]/85 transition hover:border-[#c9a45c] hover:text-white sm:rounded-[10px] sm:text-sm"
+                          className="tile-face flex flex-col items-center justify-center border border-[#c9a45c]/15 font-mono text-xs font-medium tabular-nums text-[#e7cf8b]/90 transition hover:border-[#c9a45c] hover:text-white sm:text-sm"
                           style={{
-                            background: "radial-gradient(circle at 30% 25%, #194233, #0e241c)",
+                            background: isCenter
+                              ? "radial-gradient(circle at 30% 25%, #204c3b, #112b21)"
+                              : "radial-gradient(circle at 30% 25%, #163a2d, #0d221a)",
                           }}
                         >
-                          {idx + 1}
+                          <span>{idx + 1}</span>
+                          {revealedCount >= 1 && (
+                            <span className="mt-0.5 text-[0.55rem] font-normal text-[#e7cf8b]/70">
+                              {isCenter ? "-20" : "-10"}
+                            </span>
+                          )}
                         </span>
-                        <span className="tile-face tile-back rounded-[7px] border border-[#c9a45c]/30 bg-[#132b22] sm:rounded-[10px]">
+                        <span className="tile-face tile-back bg-[#f6f2e9]">
                           {imgUrl ? (
                             <img
                               src={imgUrl}

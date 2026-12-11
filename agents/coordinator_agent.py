@@ -307,6 +307,8 @@ def build_coordinator_server(
                 "/api/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/admin/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/admin/session/delete": (judge_url, "delete_session"),
+                "/api/admin/session/player/delete": (judge_url, "manage_session_teams"),
+                "/api/admin/reprocess-backgrounds": (catalog_url, "reprocess_backgrounds"),
                 "/api/progress": (judge_url, "get_player_progress"),
                 "/api/admin/faculty": (catalog_url, "upsert_faculty"),
                 "/api/admin/faculty/update": (catalog_url, "update_faculty"),

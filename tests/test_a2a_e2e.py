@@ -138,7 +138,7 @@ class TestEventPicturesA2A(unittest.TestCase):
         self.assertEqual(t1["score"], 100)
         self.assertTrue(t1["data_url"].startswith("data:image/png;base64,"))
 
-        # Find a wrong faculty ID from options
+        # Find a wrong faculty ID from options (costs -10 points)
         wrong_opt = next(f for f in rd["faculty_options"] if "Nidhi" in f["name"])
         g1 = requests.post(
             f"{self.base}/api/round/guess",
@@ -147,15 +147,17 @@ class TestEventPicturesA2A(unittest.TestCase):
         ).json()
         self.assertFalse(g1["correct"])
         self.assertFalse(g1["can_guess"])
+        self.assertEqual(g1["wrong_guess_deduction"], 10)
+        self.assertEqual(g1["score"], 90)
 
-        # Second reveal costs 10 pts in 4x4
+        # Second reveal: tile_index 6 is a center tile in 4x4 -> costs 20 pts (90 -> 70)
         t2 = requests.post(
             f"{self.base}/api/round/reveal",
             json={"round_id": round_id, "tile_index": 6},
             timeout=5,
         ).json()
-        self.assertEqual(t2["deduction"], 10)
-        self.assertEqual(t2["score"], 90)
+        self.assertEqual(t2["deduction"], 20)
+        self.assertEqual(t2["score"], 70)
 
         # Correct guess (Dr. Aarav Mehta is seeded target for Computer Science)
         right_opt = next(f for f in rd["faculty_options"] if "Aarav" in f["name"])
@@ -165,12 +167,12 @@ class TestEventPicturesA2A(unittest.TestCase):
             timeout=5,
         ).json()
         self.assertTrue(g2["correct"])
-        self.assertEqual(g2["score"], 100)  # 90 + 10 speed bonus (>=30s remaining)
+        self.assertEqual(g2["score"], 80)  # 70 + 10 speed bonus (>=30s remaining)
         self.assertTrue(g2["full_photo_data_url"].startswith("data:image/png;base64,"))
 
         lb = requests.get(f"{self.base}/api/leaderboard", timeout=5).json()["leaderboard"]
         self.assertEqual(lb[0]["player_name"], "Team Holly")
-        self.assertEqual(lb[0]["score"], 100)
+        self.assertEqual(lb[0]["score"], 80)
 
     def test_04_admin_upload_and_5x5_slicing(self) -> None:
         sample_png = Path(self.tmp_dir.name) / "upload.png"
@@ -208,10 +210,11 @@ class TestEventPicturesA2A(unittest.TestCase):
         self.assertEqual(rd["total_tiles"], 25)
         self.assertEqual(rd["penalty_per_extra_tile"], 8)
 
-        # Reveal 2 tiles: 100 -> 100 -> 92
+        # Reveal 2 tiles: tile 0 free (100), tile 24 is a side/corner tile -> -10 (90)
         requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 0}, timeout=5)
         t2 = requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 24}, timeout=5).json()
-        self.assertEqual(t2["score"], 92)
+        self.assertEqual(t2["deduction"], 10)
+        self.assertEqual(t2["score"], 90)
         self.assertTrue((catalog_agent.TILES_DIR / fid / "5" / "tile_24.png").is_file())
 
     def test_05_progress_delete_and_reset_leaderboard(self) -> None:
