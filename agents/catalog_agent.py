@@ -149,6 +149,7 @@ def init_db() -> None:
                 CREATE TABLE IF NOT EXISTS sessions (
                     code TEXT PRIMARY KEY,
                     status TEXT NOT NULL DEFAULT 'active',
+                    host_key TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
 
@@ -158,7 +159,7 @@ def init_db() -> None:
                     player_department TEXT NOT NULL DEFAULT '',
                     participant_type TEXT NOT NULL DEFAULT 'faculty',
                     created_at TEXT NOT NULL,
-                    PRIMARY KEY (session_code, team_name),
+                    PRIMARY KEY (session_code, team_name, player_department),
                     FOREIGN KEY (session_code) REFERENCES sessions(code) ON DELETE CASCADE
                 );
 
@@ -198,6 +199,29 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE session_teams ADD COLUMN player_department TEXT NOT NULL DEFAULT ''")
             if "participant_type" not in st_cols:
                 conn.execute("ALTER TABLE session_teams ADD COLUMN participant_type TEXT NOT NULL DEFAULT 'faculty'")
+            sess_cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+            if "host_key" not in sess_cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN host_key TEXT NOT NULL DEFAULT ''")
+            st_info = conn.execute("PRAGMA table_info(session_teams)").fetchall()
+            pk_cols = [r["name"] for r in st_info if r["pk"] > 0]
+            if pk_cols == ["session_code", "team_name"]:
+                conn.executescript(
+                    """
+                    CREATE TABLE session_teams_v2 (
+                        session_code TEXT NOT NULL,
+                        team_name TEXT NOT NULL,
+                        player_department TEXT NOT NULL DEFAULT '',
+                        participant_type TEXT NOT NULL DEFAULT 'faculty',
+                        created_at TEXT NOT NULL,
+                        PRIMARY KEY (session_code, team_name, player_department),
+                        FOREIGN KEY (session_code) REFERENCES sessions(code) ON DELETE CASCADE
+                    );
+                    INSERT OR IGNORE INTO session_teams_v2 (session_code, team_name, player_department, participant_type, created_at)
+                    SELECT session_code, team_name, player_department, participant_type, created_at FROM session_teams;
+                    DROP TABLE session_teams;
+                    ALTER TABLE session_teams_v2 RENAME TO session_teams;
+                    """
+                )
             conn.commit()
         finally:
             conn.close()

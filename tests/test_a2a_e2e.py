@@ -458,6 +458,78 @@ class TestEventPicturesA2A(unittest.TestCase):
         self.assertEqual(standings[0]["department"], "Physics")
         self.assertGreater(standings[0]["total_score"], 0)
 
+    def test_11_drawback_fixes_allotted_dup_and_host_key(self):
+        # 1. Create session -> returns host_key
+        sess = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()
+        sid = sess["session_id"]
+        host_key = sess.get("host_key", "")
+        self.assertTrue(len(host_key) >= 16)
+
+        # 2. Same team_name allowed across two different departments, rejected in same dept
+        t1 = requests.post(
+            f"{self.base}/api/session/teams",
+            json={"session_id": sid, "action": "add", "team_name": "Dr. Priya", "player_department": "Physics", "participant_type": "faculty"},
+            timeout=5,
+        )
+        self.assertEqual(t1.status_code, 200)
+        t2 = requests.post(
+            f"{self.base}/api/session/teams",
+            json={"session_id": sid, "action": "add", "team_name": "Dr. Priya", "player_department": "Mathematics", "participant_type": "faculty"},
+            timeout=5,
+        )
+        self.assertEqual(t2.status_code, 200)
+        t3 = requests.post(
+            f"{self.base}/api/session/teams",
+            json={"session_id": sid, "action": "add", "team_name": "Dr. Priya", "player_department": "Physics", "participant_type": "faculty"},
+            timeout=5,
+        )
+        self.assertEqual(t3.status_code, 400)
+
+        # 3. Complete an allotted round for Computer Science, then confirm second allotted round is blocked
+        rd = requests.post(
+            f"{self.base}/api/round/start",
+            json={"session_id": sid, "department": "Computer Science", "player_name": "Dr. Priya", "player_department": "Physics", "mode": "allotted"},
+            timeout=5,
+        ).json()
+        requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 0}, timeout=5)
+        right_opt = next(f for f in rd["faculty_options"] if "Aarav" in f["name"])
+        win = requests.post(
+            f"{self.base}/api/round/guess",
+            json={"round_id": rd["round_id"], "guessed_faculty_id": right_opt["id"]},
+            timeout=5,
+        ).json()
+        self.assertTrue(win["correct"])
+
+        dup_allotted = requests.post(
+            f"{self.base}/api/round/start",
+            json={"session_id": sid, "department": "Computer Science", "player_name": "Dr. Priya", "player_department": "Physics", "mode": "allotted"},
+            timeout=5,
+        )
+        self.assertEqual(dup_allotted.status_code, 400)
+
+        # 4. Host state returns active_count and active_rounds list
+        hs = requests.get(f"{self.base}/api/host/state?session_id={sid}", timeout=5)
+        self.assertEqual(hs.status_code, 200)
+        self.assertIn("active_count", hs.json())
+        self.assertIsInstance(hs.json()["active_rounds"], list)
+
+        # 5. Host reset rejects wrong host_key and succeeds with valid host_key
+        bad_reset = requests.post(
+            f"{self.base}/api/host/reset",
+            json={"session_id": sid, "host_key": "wrong-key"},
+            timeout=5,
+        )
+        self.assertEqual(bad_reset.status_code, 400)
+
+        ok_reset = requests.post(
+            f"{self.base}/api/host/reset",
+            json={"session_id": sid, "host_key": host_key},
+            timeout=5,
+        )
+        self.assertEqual(ok_reset.status_code, 200)
+        hs_after = requests.get(f"{self.base}/api/host/state?session_id={sid}", timeout=5).json()
+        self.assertEqual(len(hs_after["leaderboard"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

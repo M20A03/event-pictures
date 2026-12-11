@@ -296,6 +296,7 @@ def build_coordinator_server(
                 "/api/session/new": (judge_url, "create_session_code"),
                 "/api/session/join": (judge_url, "join_session"),
                 "/api/session/teams": (judge_url, "manage_session_teams"),
+                "/api/host/reset": (judge_url, "host_reset_session"),
                 "/api/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/admin/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/progress": (judge_url, "get_player_progress"),

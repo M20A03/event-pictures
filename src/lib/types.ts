@@ -71,7 +71,9 @@ export interface DepartmentStanding {
 export interface HostState {
   session_id: string;
   teams: string[];
+  active_count?: number;
   active_round: ActiveRoundSummary | null;
+  active_rounds?: ActiveRoundSummary[];
   leaderboard: LeaderboardRow[];
   department_standings?: DepartmentStanding[];
   config: GameConfig;

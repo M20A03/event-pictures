@@ -42,6 +42,8 @@ export default function AdminPage() {
   const [fileDataUrl, setFileDataUrl] = useState("");
   const [setAsTarget, setSetAsTarget] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState("");
 
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -201,6 +203,57 @@ export default function AdminPage() {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const dept = facDept.trim() || departments[0]?.name || "";
+    if (!dept) {
+      setStatusMsg({ text: "Enter or select a Department above before bulk uploading.", isError: true });
+      return;
+    }
+    setBulkUploading(true);
+    let okCount = 0;
+    let failCount = 0;
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const derivedName =
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[_-]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim() || `Faculty ${i + 1}`;
+      setBulkProgress(`Uploading ${i + 1} / ${files.length}: ${derivedName}...`);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Read failed"));
+          reader.readAsDataURL(file);
+        });
+        await adminPost("/api/admin/faculty", {
+          name: derivedName,
+          department: dept,
+          designation: facDesig.trim() || "Professor",
+          grid_size: facGrid,
+          crop_focus: cropFocus,
+          image_base64: dataUrl,
+          set_as_target: false,
+        });
+        okCount += 1;
+      } catch {
+        failCount += 1;
+      }
+    }
+    setBulkUploading(false);
+    setBulkProgress("");
+    setStatusMsg({
+      text: `Bulk upload complete: ${okCount} saved${failCount ? `, ${failCount} failed` : ""}.`,
+      isError: failCount > 0 && okCount === 0,
+    });
+    loadOverview();
   };
 
   const handleSaveFacultyEdit = async () => {
@@ -614,15 +667,29 @@ export default function AdminPage() {
                       <input type="checkbox" checked={setAsTarget} onChange={(e) => setSetAsTarget(e.target.checked)} />
                       Set as department&apos;s active mystery target
                     </label>
-                    <div>
+                    <div className="flex flex-wrap items-center gap-3">
                       <MagneticButton
                         onClick={handleUpload}
-                        disabled={uploading}
+                        disabled={uploading || bulkUploading}
                         className="rounded-full bg-[#123528] px-5 py-2.5 text-sm font-semibold text-[#f6f2e9]"
                       >
                         {uploading ? "Slicing..." : "Save & Slice Photo"}
                       </MagneticButton>
+                      <label className="cursor-pointer rounded-full border border-[#a67c37]/40 bg-[#f6efe0] px-4 py-2 text-xs font-semibold text-[#7a5820] transition hover:bg-[#efe4cc]">
+                        {bulkUploading ? bulkProgress || "Bulk Uploading..." : "Bulk Upload Photos"}
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/*"
+                          disabled={bulkUploading}
+                          onChange={handleBulkUpload}
+                          className="hidden"
+                        />
+                      </label>
                     </div>
+                    <p className="text-xs text-[#656057]">
+                      Bulk upload uses the Department, Specialization, Grid, and Crop Focus above, and derives each faculty name from its filename.
+                    </p>
                   </div>
                   <div className="aspect-square w-full max-w-[220px] overflow-hidden rounded-2xl border border-[#123528]/15 bg-[#f6f2e9]">
                     {previewSrc ? (

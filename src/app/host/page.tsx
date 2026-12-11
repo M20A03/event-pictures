@@ -18,6 +18,8 @@ export default function HostPage() {
   const [statusMsg, setStatusMsg] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [hostKey, setHostKey] = useState("");
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     fetch("/api/departments")
@@ -35,6 +37,7 @@ export default function HostPage() {
     if (sid) {
       setSessionId(sid);
       setCodeInput(sid);
+      setHostKey(sessionStorage.getItem(`ep_host_key_${sid}`) || "");
     }
   }, []);
 
@@ -75,6 +78,7 @@ export default function HostPage() {
       setCodeInput(clean);
       if (typeof window !== "undefined") {
         sessionStorage.setItem("ep_session_id", clean);
+        setHostKey(sessionStorage.getItem(`ep_host_key_${clean}`) || "");
         window.history.replaceState({}, "", `/host?session=${encodeURIComponent(clean)}`);
       }
       setStatusMsg(`Connected to session ${clean}`);
@@ -96,19 +100,47 @@ export default function HostPage() {
       const data = await res.json();
       if (!res.ok || !data?.session_id) throw new Error(data?.error || "Failed to create session");
       const code = String(data.session_id).toUpperCase();
+      const newHostKey = String(data.host_key || "");
       setSessionId(code);
       setCodeInput(code);
+      setHostKey(newHostKey);
       if (typeof window !== "undefined") {
         sessionStorage.setItem("ep_session_id", code);
+        if (newHostKey) {
+          sessionStorage.setItem(`ep_host_key_${code}`, newHostKey);
+        }
         window.history.replaceState({}, "", `/host?session=${encodeURIComponent(code)}`);
       }
       await fetchHostState(code);
-      setStatusMsg(`New session ${code} created`);
+      setStatusMsg(`New session ${code} created (Host reset key active)`);
       setTimeout(() => setStatusMsg(""), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create session");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleHostReset = async () => {
+    if (!sessionId || !hostKey) return;
+    setResetting(true);
+    setStatusMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/host/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, host_key: hostKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to reset room");
+      await fetchHostState(sessionId);
+      setStatusMsg(`Cleared rounds for room ${sessionId}`);
+      setTimeout(() => setStatusMsg(""), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset room");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -178,6 +210,16 @@ export default function HostPage() {
                     Play in Room
                   </Link>
                 )}
+                {sessionId && hostKey && (
+                  <button
+                    type="button"
+                    onClick={handleHostReset}
+                    disabled={resetting}
+                    className="rounded-full border border-[#8c2d2d]/30 bg-[#fbecec] px-4 py-1.5 text-xs font-semibold text-[#8c2d2d] transition hover:bg-[#f7dada] disabled:opacity-50"
+                  >
+                    {resetting ? "Resetting..." : "Reset Room"}
+                  </button>
+                )}
               </div>
               {statusMsg && <p className="mt-2 text-xs font-medium text-[#1b4d38]">{statusMsg}</p>}
               {error && <p className="mt-2 text-xs font-medium text-[#8c2d2d]">{error}</p>}
@@ -198,10 +240,42 @@ export default function HostPage() {
 
           {/* Live Active Round Banner */}
           <div className="mt-6 rounded-2xl border border-[#123528]/15 bg-[#123528] p-5 text-[#f6f2e9]">
-            <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#e7cf8b]">
-              Live Round Status
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-[#e7cf8b]">
+                Live Round Status
+              </div>
+              <span className="rounded-full bg-white/10 px-3 py-0.5 font-mono text-xs text-[#e7cf8b]">
+                {hostState?.active_count ?? (active ? 1 : 0)} Playing Live
+              </span>
             </div>
-            {active ? (
+            {(hostState?.active_rounds && hostState.active_rounds.length > 0) ? (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {hostState.active_rounds.map((rnd, idx) => (
+                  <div
+                    key={`${rnd.player_name}-${rnd.department}-${idx}`}
+                    className="rounded-xl border border-white/10 bg-white/5 p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-serif text-xl text-white">{rnd.player_name}</span>
+                      <span
+                        className={`font-mono text-sm font-bold ${
+                          rnd.remaining_seconds <= 15 ? "text-[#ffb8b8]" : "text-[#e7cf8b]"
+                        }`}
+                      >
+                        {rnd.remaining_seconds}s
+                      </span>
+                    </div>
+                    <div className="mt-1 truncate text-xs text-[#c7c0b2]">{rnd.department}</div>
+                    <div className="mt-2 flex items-center justify-between font-mono text-xs text-[#f6f2e9]">
+                      <span>
+                        Tiles: {rnd.tiles_revealed}/{rnd.total_tiles}
+                      </span>
+                      <span className="text-[#e7cf8b]">{rnd.score} pts</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : active ? (
               <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-5">
                 <div>
                   <div className="text-xs text-[#c7c0b2]">Active Team</div>

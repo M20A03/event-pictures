@@ -65,7 +65,9 @@ export default function PlayPage() {
   const [starting, setStarting] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [showRoomOptions, setShowRoomOptions] = useState(false);
   const [sessionError, setSessionError] = useState("");
+  const timerDeadlineRef = useRef<number | null>(null);
 
   const requestRailwaySessionCode = async (): Promise<{ session_id: string; teams: string[] }> => {
     const res = await fetch("/api/session/new", {
@@ -439,6 +441,7 @@ export default function PlayPage() {
       setCanGuess(false);
       setHintSpec(null);
       setRemainingSeconds(data.remaining_seconds ?? 90);
+      timerDeadlineRef.current = null;
       setStatus("active");
       setFacultyOptions(data.faculty_options || []);
       setSearchQuery("");
@@ -499,6 +502,7 @@ export default function PlayPage() {
       setScore(data.score);
       if (typeof data.remaining_seconds === "number") {
         setRemainingSeconds(data.remaining_seconds);
+        timerDeadlineRef.current = Date.now() + data.remaining_seconds * 1000;
       }
       if (data.hint_specialization) {
         setHintSpec(data.hint_specialization);
@@ -612,17 +616,25 @@ export default function PlayPage() {
   const revealedCount = Object.keys(revealedTiles).length;
 
   useEffect(() => {
-    if (status !== "active" || revealedCount === 0) return;
-    if (remainingSeconds <= 0) {
-      handleForfeit();
+    if (status !== "active" || revealedCount === 0) {
+      timerDeadlineRef.current = null;
       return;
     }
-    const timer = setInterval(() => {
-      setRemainingSeconds((prev) => Math.max(0, prev - 1));
-    }, 1000);
+    if (!timerDeadlineRef.current) {
+      timerDeadlineRef.current = Date.now() + remainingSeconds * 1000;
+    }
+    const tick = () => {
+      if (!timerDeadlineRef.current) return;
+      const left = Math.max(0, Math.ceil((timerDeadlineRef.current - Date.now()) / 1000));
+      setRemainingSeconds(left);
+      if (left <= 0) {
+        handleForfeit();
+      }
+    };
+    const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, revealedCount, remainingSeconds]);
+  }, [status, revealedCount]);
 
   const handleShareResult = async () => {
     if (!resultInfo) return;
@@ -710,22 +722,24 @@ export default function PlayPage() {
                   </div>
                 )}
 
-                {/* Shared Session Code & Invite Bar */}
+                {/* Compact Session Bar + Collapsible Room Options */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#a67c37]/30 bg-[#efe9db]/80 px-3.5 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
-                      Session Code:
+                      Session:
                     </span>
                     <strong className="rounded-lg border border-[#123528]/15 bg-[#fffdf8] px-2.5 py-1 font-mono text-xs tracking-widest text-[#123528]">
                       {sessionId || "..."}
                     </strong>
                     <button
                       type="button"
-                      onClick={handleCopyInvite}
-                      className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1 text-xs font-medium text-[#131614] transition hover:bg-[#f6f2e9]"
+                      onClick={() => setShowRoomOptions((v) => !v)}
+                      className="touch-manipulation rounded-full border border-[#123528]/20 bg-[#fffdf8] px-3 py-1 text-xs font-semibold text-[#123528] transition hover:bg-[#f6f2e9]"
                     >
-                      {copiedMsg || "Copy Invite Link"}
+                      {showRoomOptions ? "Hide Room Options" : "Room & Roster Options"}
                     </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setShowQrModal(true)}
@@ -737,29 +751,41 @@ export default function PlayPage() {
                       href={sessionId ? `/host?session=${encodeURIComponent(sessionId)}` : "/host"}
                       className="touch-manipulation rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-3 py-1 text-xs font-semibold text-[#123528] no-underline transition hover:bg-[#dcebe2]"
                     >
-                      Open Host Screen
+                      Host Screen
                     </Link>
-                  </div>
-                  <div className="flex w-full items-center gap-1.5 sm:w-auto">
-                    <input
-                      type="text"
-                      value={joinCodeInput}
-                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                      placeholder="Join code..."
-                      className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1 font-mono text-base uppercase outline-none focus:border-[#a67c37] sm:w-28 sm:text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => switchSessionCode(joinCodeInput)}
-                      className="touch-manipulation shrink-0 rounded-full bg-[#123528] px-3.5 py-1 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
-                    >
-                      Join
-                    </button>
                   </div>
                 </div>
 
-                {/* Session Participants & Teams (Supports 300+ Faculty) */}
-                <div className="mt-4 rounded-2xl border border-[#123528]/10 bg-[#f6f2e9] p-3.5">
+                {showRoomOptions && (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#123528]/10 bg-[#fffdf8] px-3.5 py-2.5">
+                      <button
+                        type="button"
+                        onClick={handleCopyInvite}
+                        className="touch-manipulation rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1 text-xs font-medium text-[#131614] transition hover:bg-[#ebe4d5]"
+                      >
+                        {copiedMsg || "Copy Invite Link"}
+                      </button>
+                      <div className="flex w-full items-center gap-1.5 sm:w-auto">
+                        <input
+                          type="text"
+                          value={joinCodeInput}
+                          onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                          placeholder="Join code..."
+                          className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1 font-mono text-base uppercase outline-none focus:border-[#a67c37] sm:w-28 sm:text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => switchSessionCode(joinCodeInput)}
+                          className="touch-manipulation shrink-0 rounded-full bg-[#123528] px-3.5 py-1 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
+                        >
+                          Join
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Session Participants & Teams (Supports 300+ Faculty) */}
+                    <div className="rounded-2xl border border-[#123528]/10 bg-[#f6f2e9] p-3.5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
@@ -850,6 +876,8 @@ export default function PlayPage() {
                     )}
                   </div>
                 </div>
+                  </div>
+                )}
 
                 <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                   <div>
@@ -1128,35 +1156,41 @@ export default function PlayPage() {
                   <div>
                     <div className="mb-3">
                       <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                        Filter Faculty Name
+                        Search &amp; Tap Faculty Member ({filteredFaculty.length})
                       </label>
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Type to filter department faculty..."
+                        placeholder="Type name or specialization..."
                         className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                       />
                     </div>
-                    <div className="mb-4">
-                      <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                        Select Faculty Member
-                      </label>
-                      <select
-                        value={selectedFacultyId}
-                        onChange={(e) => setSelectedFacultyId(e.target.value)}
-                        className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
-                      >
-                        {filteredFaculty.length === 0 ? (
-                          <option value="">No matching faculty</option>
-                        ) : (
-                          filteredFaculty.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.name} — {f.designation}
-                            </option>
-                          ))
-                        )}
-                      </select>
+                    <div className="mb-4 max-h-44 overflow-y-auto rounded-xl border border-[#123528]/12 bg-[#f6f2e9] p-1.5">
+                      {filteredFaculty.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-[#656057]">No matching faculty</div>
+                      ) : (
+                        filteredFaculty.map((f) => {
+                          const active = selectedFacultyId === f.id;
+                          return (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => setSelectedFacultyId(f.id)}
+                              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition sm:text-sm ${
+                                active
+                                  ? "bg-[#123528] font-semibold text-[#f6f2e9]"
+                                  : "text-[#131614] hover:bg-[#ebe4d5]"
+                              }`}
+                            >
+                              <span className="truncate">{f.name}</span>
+                              <span className={`ml-2 shrink-0 text-[0.68rem] ${active ? "text-[#e7cf8b]" : "text-[#656057]"}`}>
+                                {f.designation}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-2.5">
                       <MagneticButton
