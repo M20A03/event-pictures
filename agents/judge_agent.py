@@ -32,6 +32,10 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         session_id = (inp.get("session_id") or "default").strip() or "default"
         player_name = (inp.get("player_name") or "").strip()
         department = (inp.get("department") or "").strip()
+        player_department = (inp.get("player_department") or department).strip()
+        participant_type = (inp.get("participant_type") or "faculty").strip().lower()
+        if participant_type not in ("faculty", "team"):
+            participant_type = "faculty"
         mode = (inp.get("mode") or "random").strip().lower()
         if not player_name:
             raise ValueError("player_name is required")
@@ -90,10 +94,10 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             try:
                 conn.execute(
                     """
-                    INSERT INTO rounds (id, session_id, player_name, department, faculty_id, grid_size, revealed_tiles, guesses_used, score, status, duration_seconds, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, '[]', 0, 100, 'active', ?, ?, ?)
+                    INSERT INTO rounds (id, session_id, player_name, department, player_department, participant_type, faculty_id, grid_size, revealed_tiles, guesses_used, score, status, duration_seconds, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, 100, 'active', ?, ?, ?)
                     """,
-                    (round_id, session_id, player_name, department, target["id"], grid_size, duration_seconds, now, now),
+                    (round_id, session_id, player_name, department, player_department, participant_type, target["id"], grid_size, duration_seconds, now, now),
                 )
                 conn.commit()
             finally:
@@ -459,11 +463,12 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 if not s_row or s_row["status"] != "active":
                     raise ValueError("Session not found or expired")
                 team_rows = conn.execute(
-                    "SELECT team_name FROM session_teams WHERE session_code = ? ORDER BY created_at ASC, team_name ASC",
+                    "SELECT team_name, player_department, participant_type FROM session_teams WHERE session_code = ? ORDER BY created_at ASC, team_name ASC",
                     (code,),
                 ).fetchall()
                 teams = [r["team_name"] for r in team_rows]
-                return {"session_id": code, "status": s_row["status"], "teams": teams}
+                participants = [dict(r) for r in team_rows]
+                return {"session_id": code, "status": s_row["status"], "teams": teams, "participants": participants}
             finally:
                 conn.close()
 
@@ -472,6 +477,10 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         action = (inp.get("action") or "list").strip().lower()
         team_name = (inp.get("team_name") or "").strip()
         new_name = (inp.get("new_name") or "").strip()
+        player_dept = (inp.get("player_department") or "").strip()
+        participant_type = (inp.get("participant_type") or "faculty").strip().lower()
+        if participant_type not in ("faculty", "team"):
+            participant_type = "faculty"
         if not code:
             raise ValueError("session_id is required")
         with _ROUND_LOCK:
@@ -489,14 +498,14 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                 ]
                 if action == "add":
                     if not team_name:
-                        raise ValueError("team_name is required")
-                    if len(current) >= 10:
-                        raise ValueError("Maximum 10 teams allowed per session")
+                        raise ValueError("Name is required")
+                    if len(current) >= 500:
+                        raise ValueError("Maximum 500 participants allowed per session")
                     if any(t.lower() == team_name.lower() for t in current):
-                        raise ValueError("Duplicate team name")
+                        raise ValueError("Duplicate name in this session")
                     conn.execute(
-                        "INSERT INTO session_teams (session_code, team_name, created_at) VALUES (?, ?, ?)",
-                        (code, team_name, _utc_now()),
+                        "INSERT INTO session_teams (session_code, team_name, player_department, participant_type, created_at) VALUES (?, ?, ?, ?, ?)",
+                        (code, team_name, player_dept, participant_type, _utc_now()),
                     )
                     conn.commit()
                 elif action == "remove":
@@ -511,20 +520,44 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                     if not team_name or not new_name:
                         raise ValueError("team_name and new_name are required")
                     if any(t.lower() == new_name.lower() and t != team_name for t in current):
-                        raise ValueError("Duplicate team name")
+                        raise ValueError("Duplicate name in this session")
                     conn.execute(
                         "UPDATE session_teams SET team_name = ? WHERE session_code = ? AND team_name = ?",
                         (new_name, code, team_name),
                     )
                     conn.commit()
-                updated = [
-                    r["team_name"]
-                    for r in conn.execute(
-                        "SELECT team_name FROM session_teams WHERE session_code = ? ORDER BY created_at ASC, team_name ASC",
-                        (code,),
-                    ).fetchall()
-                ]
-                return {"session_id": code, "teams": updated}
+                updated_rows = conn.execute(
+                    "SELECT team_name, player_department, participant_type FROM session_teams WHERE session_code = ? ORDER BY created_at ASC, team_name ASC",
+                    (code,),
+                ).fetchall()
+                updated = [r["team_name"] for r in updated_rows]
+                participants = [dict(r) for r in updated_rows]
+                return {"session_id": code, "teams": updated, "participants": participants}
+            finally:
+                conn.close()
+
+    def get_department_standings(inp: dict[str, Any]) -> dict[str, Any]:
+        session_id = (inp.get("session_id") or "").strip()
+        where_sql = "status = 'won' AND session_id = ?" if session_id else "status = 'won'"
+        params = (session_id,) if session_id else ()
+        with _ROUND_LOCK:
+            conn = _get_conn()
+            try:
+                rows = conn.execute(
+                    f"""
+                    SELECT CASE WHEN player_department != '' THEN player_department ELSE department END AS department,
+                           SUM(score) AS total_score,
+                           COUNT(*) AS wins,
+                           COUNT(DISTINCT LOWER(player_name)) AS participants,
+                           MAX(score) AS best_score
+                    FROM rounds
+                    WHERE {where_sql}
+                    GROUP BY CASE WHEN player_department != '' THEN player_department ELSE department END
+                    ORDER BY total_score DESC, wins DESC, best_score DESC
+                    """,
+                    params,
+                ).fetchall()
+                return {"standings": [dict(r) for r in rows]}
             finally:
                 conn.close()
 
@@ -657,11 +690,26 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
                     """,
                     (code,),
                 ).fetchall()
+                dept_rows = conn.execute(
+                    """
+                    SELECT CASE WHEN player_department != '' THEN player_department ELSE department END AS department,
+                           SUM(score) AS total_score,
+                           COUNT(*) AS wins,
+                           COUNT(DISTINCT LOWER(player_name)) AS participants,
+                           MAX(score) AS best_score
+                    FROM rounds
+                    WHERE status = 'won' AND session_id = ?
+                    GROUP BY CASE WHEN player_department != '' THEN player_department ELSE department END
+                    ORDER BY total_score DESC, wins DESC, best_score DESC
+                    """,
+                    (code,),
+                ).fetchall()
                 return {
                     "session_id": code,
                     "teams": teams,
                     "active_round": active_round,
                     "leaderboard": [dict(r) for r in lb_rows],
+                    "department_standings": [dict(r) for r in dept_rows],
                     "config": cfg,
                 }
             finally:
@@ -716,6 +764,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         "get_round_state": get_round_state,
         "get_host_state": get_host_state,
         "get_admin_stats": get_admin_stats,
+        "get_department_standings": get_department_standings,
     }
 
 
@@ -743,6 +792,7 @@ def build_judge_server(host: str = "127.0.0.1", port: int = 8002, catalog_url: s
             {"id": "get_round_state", "name": "Recover Authoritative Round State"},
             {"id": "get_host_state", "name": "Get Live Host Projector State"},
             {"id": "get_admin_stats", "name": "Get Organizer Session & Analytics Stats"},
+            {"id": "get_department_standings", "name": "Get Department Championship Standings"},
         ],
     }
     return make_a2a_server(host, port, card, make_judge_skills(catalog_url))

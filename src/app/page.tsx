@@ -8,10 +8,11 @@ import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
 import { Leaderboard } from "@/components/leaderboard/Leaderboard";
+import { DepartmentStandings } from "@/components/leaderboard/DepartmentStandings";
 import { QRCodeModal } from "@/components/session/QRCodeModal";
 import { HowToPlayModal } from "@/components/game/HowToPlayModal";
 import { launchConfetti, playFlipSound, playWinSound, playWrongSound } from "@/lib/gameEffects";
-import type { DepartmentInfo, FacultyOption, LeaderboardRow } from "@/lib/types";
+import type { DepartmentInfo, DepartmentStanding, FacultyOption, LeaderboardRow } from "@/lib/types";
 
 export default function PlayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -22,10 +23,13 @@ export default function PlayPage() {
   const [teams, setTeams] = useState<string[]>([]);
   const [newTeamInput, setNewTeamInput] = useState("");
   const [playerName, setPlayerName] = useState("");
+  const [playerDept, setPlayerDept] = useState("");
+  const [participantType, setParticipantType] = useState<"faculty" | "team">("faculty");
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
   const [completedDepts, setCompletedDepts] = useState<Set<string>>(new Set());
   const [selectedDept, setSelectedDept] = useState("");
   const [leaderboardDept, setLeaderboardDept] = useState("");
+  const [deptStandings, setDeptStandings] = useState<DepartmentStanding[]>([]);
   const [gridOverride, setGridOverride] = useState("default");
   const [roundMode, setRoundMode] = useState<"random" | "allotted">("random");
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -185,13 +189,19 @@ export default function PlayPage() {
 
   const handleAddTeam = async () => {
     const clean = newTeamInput.trim();
-    if (!clean || !sessionId || teams.length >= 10) return;
+    if (!clean || !sessionId || teams.length >= 500) return;
     setSessionError("");
     try {
       const res = await fetch("/api/session/teams", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, action: "add", team_name: clean }),
+        body: JSON.stringify({
+          session_id: sessionId,
+          action: "add",
+          team_name: clean,
+          player_department: playerDept || selectedDept,
+          participant_type: participantType,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to add team");
@@ -314,10 +324,14 @@ export default function PlayPage() {
   const loadLeaderboard = useCallback(async () => {
     if (!sessionId) return;
     const deptQuery = leaderboardDept ? `&department=${encodeURIComponent(leaderboardDept)}` : "";
-    const res = await fetch(
-      `/api/leaderboard?session_id=${encodeURIComponent(sessionId)}${deptQuery}`
-    ).then((r) => r.json());
-    setLeaderboard(res.leaderboard || []);
+    const [lbRes, stRes] = await Promise.all([
+      fetch(`/api/leaderboard?session_id=${encodeURIComponent(sessionId)}${deptQuery}`).then((r) => r.json()),
+      fetch(`/api/leaderboard/departments?session_id=${encodeURIComponent(sessionId)}`)
+        .then((r) => r.json())
+        .catch(() => ({ standings: [] })),
+    ]);
+    setLeaderboard(lbRes.leaderboard || []);
+    setDeptStandings(stRes.standings || []);
   }, [sessionId, leaderboardDept]);
 
   useEffect(() => {
@@ -364,8 +378,9 @@ export default function PlayPage() {
 
   const startRound = async (deptToPlay?: string) => {
     const cleanName = playerName.trim();
+    const myDept = (playerDept || selectedDept).trim();
     const dept = deptToPlay || selectedDept;
-    if (!cleanName || !dept) {
+    if (!cleanName || !myDept || !dept) {
       setSessionError("Please enter your name and select your department before playing.");
       return;
     }
@@ -377,7 +392,13 @@ export default function PlayPage() {
         const tRes = await fetch("/api/session/teams", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: sessionId, action: "add", team_name: cleanName }),
+          body: JSON.stringify({
+            session_id: sessionId,
+            action: "add",
+            team_name: cleanName,
+            player_department: myDept,
+            participant_type: participantType,
+          }),
         });
         if (tRes.ok) {
           const tData = await tRes.json();
@@ -388,6 +409,8 @@ export default function PlayPage() {
         session_id: sessionId || "default",
         player_name: cleanName,
         department: dept,
+        player_department: myDept,
+        participant_type: participantType,
         mode: roundMode,
       };
       if (gridOverride === "4" || gridOverride === "5") {
@@ -735,12 +758,35 @@ export default function PlayPage() {
                   </div>
                 </div>
 
-                {/* Multi-Team Roster (Up to 10 Teams) */}
+                {/* Session Participants & Teams (Supports 300+ Faculty) */}
                 <div className="mt-4 rounded-2xl border border-[#123528]/10 bg-[#f6f2e9] p-3.5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
-                      Session Teams ({teams.length} / 10)
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
+                        Session Participants ({teams.length} / 500)
+                      </span>
+                      <div className="inline-flex rounded-full border border-[#123528]/15 bg-[#fffdf8] p-0.5">
+                        {(
+                          [
+                            { val: "faculty", label: "Individual Faculty" },
+                            { val: "team", label: "Department Team" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => setParticipantType(opt.val)}
+                            className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold transition ${
+                              participantType === opt.val
+                                ? "bg-[#123528] text-[#f6f2e9]"
+                                : "text-[#656057] hover:text-[#131614]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="flex w-full gap-1.5 sm:w-auto">
                       <input
                         type="text"
@@ -749,21 +795,21 @@ export default function PlayPage() {
                         onKeyDown={(e) => {
                           if (e.key === "Enter") handleAddTeam();
                         }}
-                        placeholder="Add team name..."
-                        disabled={teams.length >= 10}
+                        placeholder={participantType === "faculty" ? "Add faculty name..." : "Add team name..."}
+                        disabled={teams.length >= 500}
                         className="min-w-0 flex-1 rounded-full border border-[#123528]/15 bg-[#fffdf8] px-3 py-1.5 text-base outline-none focus:border-[#a67c37] sm:w-44 sm:text-xs"
                       />
                       <button
                         type="button"
                         onClick={handleAddTeam}
-                        disabled={teams.length >= 10 || !newTeamInput.trim()}
+                        disabled={teams.length >= 500 || !newTeamInput.trim()}
                         className="touch-manipulation shrink-0 rounded-full bg-[#123528] px-3.5 py-1.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] disabled:opacity-40"
                       >
                         + Add
                       </button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
                     {teams.length === 0 ? (
                       <span className="text-xs text-[#656057]">
                         No players or teams registered yet. Enter your name and department below to start.
@@ -805,10 +851,10 @@ export default function PlayPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
+                <div className="mt-5 grid grid-cols-1 items-end gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
-                      Your Name / Team *
+                      {participantType === "faculty" ? "Your Name *" : "Team Name *"}
                     </label>
                     <input
                       type="text"
@@ -816,13 +862,36 @@ export default function PlayPage() {
                       value={playerName}
                       onChange={(e) => setPlayerName(e.target.value)}
                       onBlur={() => loadDepartments()}
-                      placeholder="Enter your name (required)"
+                      placeholder={participantType === "faculty" ? "e.g., Dr. Kavita Sharma" : "e.g., CS Eagles"}
                       className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
                     />
                   </div>
                   <div>
                     <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
                       Your Department *
+                    </label>
+                    <select
+                      required
+                      value={playerDept}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setPlayerDept(d);
+                        if (!selectedDept) setSelectedDept(d);
+                        setLeaderboardDept(d);
+                      }}
+                      className="w-full rounded-xl border border-[#123528]/12 bg-[#f6f2e9] px-3.5 py-2.5 text-base text-[#131614] outline-none transition focus:border-[#a67c37] focus:bg-[#fffdf8] sm:text-sm"
+                    >
+                      <option value="">Select your department...</option>
+                      {departments.map((d) => (
+                        <option key={`my-${d.name}`} value={d.name}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block font-mono text-[0.72rem] uppercase tracking-[0.08em] text-[#656057]">
+                      Photo Department *
                     </label>
                     <select
                       required
@@ -1186,6 +1255,7 @@ export default function PlayPage() {
           deptFilter={leaderboardDept}
           onDeptFilterChange={setLeaderboardDept}
         />
+        <DepartmentStandings standings={deptStandings} sessionId={sessionId} />
       </main>
 
       <QRCodeModal open={showQrModal} sessionId={sessionId} onClose={() => setShowQrModal(false)} />

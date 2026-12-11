@@ -205,6 +205,12 @@ def build_coordinator_server(
                 data = client.call(judge_url, "get_round_state", {"round_id": rid, "session_id": sid})
                 send_json(handler, 200, data)
                 return True
+            if path == "/api/leaderboard/departments":
+                qs = parse_qs(urlparse(raw_path).query)
+                sid = (qs.get("session_id") or [""])[0]
+                data = client.call(judge_url, "get_department_standings", {"session_id": sid})
+                send_json(handler, 200, data)
+                return True
             if path == "/api/leaderboard":
                 qs = parse_qs(urlparse(raw_path).query)
                 sid = (qs.get("session_id") or [""])[0]

@@ -60,10 +60,19 @@ export interface ActiveRoundSummary {
   status: string;
 }
 
+export interface DepartmentStanding {
+  department: string;
+  total_score: number;
+  wins: number;
+  participants: number;
+  best_score: number;
+}
+
 export interface HostState {
   session_id: string;
   teams: string[];
   active_round: ActiveRoundSummary | null;
   leaderboard: LeaderboardRow[];
+  department_standings?: DepartmentStanding[];
   config: GameConfig;
 }

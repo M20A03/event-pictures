@@ -412,6 +412,52 @@ class TestEventPicturesA2A(unittest.TestCase):
         self.assertIn("sessions", ov)
         self.assertGreaterEqual(ov["stats"]["total_faculty"], 2)
 
+    def test_10_department_championship_and_faculty_capacity(self) -> None:
+        sid = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()["session_id"]
+        # Register >10 participants (e.g. 12) to verify 10-team cap was lifted for 300+ faculty
+        for i in range(12):
+            res = requests.post(
+                f"{self.base}/api/session/teams",
+                json={
+                    "session_id": sid,
+                    "action": "add",
+                    "team_name": f"Prof. Faculty {i+1}",
+                    "player_department": "Physics" if i % 2 == 0 else "Computer Science",
+                    "participant_type": "faculty",
+                },
+                timeout=5,
+            )
+            self.assertEqual(res.status_code, 200)
+
+        # Play and win a round as Physics faculty guessing Computer Science photo
+        rd = requests.post(
+            f"{self.base}/api/round/start",
+            json={
+                "session_id": sid,
+                "player_name": "Prof. Faculty 1",
+                "department": "Computer Science",
+                "player_department": "Physics",
+                "participant_type": "faculty",
+                "mode": "allotted",
+            },
+            timeout=5,
+        ).json()
+        requests.post(f"{self.base}/api/round/reveal", json={"round_id": rd["round_id"], "tile_index": 0}, timeout=5)
+        right_opt = next(f for f in rd["faculty_options"] if "Aarav" in f["name"])
+        win = requests.post(
+            f"{self.base}/api/round/guess",
+            json={"round_id": rd["round_id"], "guessed_faculty_id": right_opt["id"]},
+            timeout=5,
+        ).json()
+        self.assertTrue(win["correct"])
+
+        # Department championship standings should rank Physics #1
+        st = requests.get(f"{self.base}/api/leaderboard/departments?session_id={sid}", timeout=5)
+        self.assertEqual(st.status_code, 200)
+        standings = st.json()["standings"]
+        self.assertEqual(standings[0]["department"], "Physics")
+        self.assertGreater(standings[0]["total_score"], 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

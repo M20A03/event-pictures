@@ -155,6 +155,8 @@ def init_db() -> None:
                 CREATE TABLE IF NOT EXISTS session_teams (
                     session_code TEXT NOT NULL,
                     team_name TEXT NOT NULL,
+                    player_department TEXT NOT NULL DEFAULT '',
+                    participant_type TEXT NOT NULL DEFAULT 'faculty',
                     created_at TEXT NOT NULL,
                     PRIMARY KEY (session_code, team_name),
                     FOREIGN KEY (session_code) REFERENCES sessions(code) ON DELETE CASCADE
@@ -187,6 +189,15 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE rounds ADD COLUMN timer_started_at TEXT")
             if "duration_seconds" not in cols:
                 conn.execute("ALTER TABLE rounds ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 90")
+            if "player_department" not in cols:
+                conn.execute("ALTER TABLE rounds ADD COLUMN player_department TEXT NOT NULL DEFAULT ''")
+            if "participant_type" not in cols:
+                conn.execute("ALTER TABLE rounds ADD COLUMN participant_type TEXT NOT NULL DEFAULT 'faculty'")
+            st_cols = {r["name"] for r in conn.execute("PRAGMA table_info(session_teams)").fetchall()}
+            if "player_department" not in st_cols:
+                conn.execute("ALTER TABLE session_teams ADD COLUMN player_department TEXT NOT NULL DEFAULT ''")
+            if "participant_type" not in st_cols:
+                conn.execute("ALTER TABLE session_teams ADD COLUMN participant_type TEXT NOT NULL DEFAULT 'faculty'")
             conn.commit()
         finally:
             conn.close()

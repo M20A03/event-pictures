@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { Leaderboard } from "@/components/leaderboard/Leaderboard";
+import { DepartmentStandings } from "@/components/leaderboard/DepartmentStandings";
 import type { DepartmentInfo, HostState } from "@/lib/types";
 
 export default function HostPage() {
@@ -272,6 +273,7 @@ export default function HostPage() {
           deptFilter={deptFilter}
           onDeptFilterChange={setDeptFilter}
         />
+        <DepartmentStandings standings={hostState?.department_standings || []} sessionId={sessionId} />
       </main>
     </>
   );
