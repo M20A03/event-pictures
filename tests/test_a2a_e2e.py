@@ -530,6 +530,45 @@ class TestEventPicturesA2A(unittest.TestCase):
         hs_after = requests.get(f"{self.base}/api/host/state?session_id={sid}", timeout=5).json()
         self.assertEqual(len(hs_after["leaderboard"]), 0)
 
+    def test_12_admin_session_records_and_delete(self):
+        sess = requests.post(f"{self.base}/api/session/new", json={}, timeout=5).json()
+        sid = sess["session_id"]
+        requests.post(
+            f"{self.base}/api/session/teams",
+            json={"session_id": sid, "action": "add", "team_name": "Prof. Meera", "player_department": "Computer Science"},
+            timeout=5,
+        )
+        rd = requests.post(
+            f"{self.base}/api/round/start",
+            json={"session_id": sid, "department": "Computer Science", "player_name": "Prof. Meera", "player_department": "Computer Science"},
+            timeout=5,
+        ).json()
+
+        # Anonymous access must be rejected
+        self.assertEqual(requests.get(f"{self.base}/api/admin/session/records?session_id={sid}", timeout=5).status_code, 401)
+        self.assertEqual(requests.post(f"{self.base}/api/admin/session/delete", json={"session_id": sid}, timeout=5).status_code, 401)
+
+        # Admin can inspect full session records (players + rounds)
+        rec = self.admin_session.get(f"{self.base}/api/admin/session/records?session_id={sid}", timeout=5)
+        self.assertEqual(rec.status_code, 200)
+        data = rec.json()
+        self.assertEqual(data["session"]["code"], sid)
+        self.assertEqual(len(data["players"]), 1)
+        self.assertEqual(data["players"][0]["player_name"], "Prof. Meera")
+        self.assertEqual(len(data["rounds"]), 1)
+        self.assertEqual(data["rounds"][0]["round_id"], rd["round_id"])
+
+        # Admin can delete entire session and all its records
+        del_res = self.admin_session.post(f"{self.base}/api/admin/session/delete", json={"session_id": sid}, timeout=5)
+        self.assertEqual(del_res.status_code, 200)
+        self.assertTrue(del_res.json()["deleted"])
+        self.assertEqual(del_res.json()["deleted_players"], 1)
+        self.assertEqual(del_res.json()["deleted_rounds"], 1)
+
+        # Session is gone after deletion
+        join_after = requests.post(f"{self.base}/api/session/join", json={"session_id": sid}, timeout=5)
+        self.assertEqual(join_after.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

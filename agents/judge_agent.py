@@ -373,7 +373,7 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             try:
                 rows = conn.execute(
                     f"""
-                    SELECT id AS round_id, player_name, department, grid_size, score,
+                    SELECT id AS round_id, session_id, player_name, department, grid_size, score,
                            json_array_length(revealed_tiles) AS tiles_used,
                            updated_at
                     FROM rounds
@@ -801,6 +801,72 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
             finally:
                 conn.close()
 
+    def get_session_records(inp: dict[str, Any]) -> dict[str, Any]:
+        code = (inp.get("session_id") or "").strip().upper()
+        if not code:
+            raise ValueError("session_id is required")
+        with _ROUND_LOCK:
+            conn = _get_conn()
+            try:
+                s_row = conn.execute("SELECT code, status, created_at FROM sessions WHERE code = ?", (code,)).fetchone()
+                if not s_row:
+                    raise ValueError("Session not found")
+                players = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT team_name AS player_name, player_department, participant_type, created_at
+                        FROM session_teams
+                        WHERE session_code = ?
+                        ORDER BY created_at ASC, team_name ASC
+                        """,
+                        (code,),
+                    ).fetchall()
+                ]
+                rounds = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT id AS round_id, session_id, player_name, player_department, department,
+                               grid_size, json_array_length(revealed_tiles) AS tiles_used,
+                               score, status, updated_at
+                        FROM rounds
+                        WHERE session_id = ?
+                        ORDER BY updated_at DESC
+                        """,
+                        (code,),
+                    ).fetchall()
+                ]
+            finally:
+                conn.close()
+        standings = get_department_standings({"session_id": code}).get("standings", [])
+        return {
+            "session": dict(s_row),
+            "players": players,
+            "rounds": rounds,
+            "department_standings": standings,
+        }
+
+    def delete_session(inp: dict[str, Any]) -> dict[str, Any]:
+        code = (inp.get("session_id") or "").strip().upper()
+        if not code:
+            raise ValueError("session_id is required")
+        with _ROUND_LOCK:
+            conn = _get_conn()
+            try:
+                cur_r = conn.execute("DELETE FROM rounds WHERE session_id = ?", (code,))
+                cur_p = conn.execute("DELETE FROM session_teams WHERE session_code = ?", (code,))
+                cur_s = conn.execute("DELETE FROM sessions WHERE code = ?", (code,))
+                conn.commit()
+                return {
+                    "deleted_session": code,
+                    "deleted_rounds": cur_r.rowcount,
+                    "deleted_players": cur_p.rowcount,
+                    "deleted": cur_s.rowcount > 0,
+                }
+            finally:
+                conn.close()
+
     return {
         "start_round": start_round,
         "reveal_tile": reveal_tile,
@@ -817,6 +883,8 @@ def make_judge_skills(catalog_url: str) -> dict[str, Any]:
         "get_host_state": get_host_state,
         "host_reset_session": host_reset_session,
         "get_admin_stats": get_admin_stats,
+        "get_session_records": get_session_records,
+        "delete_session": delete_session,
         "get_department_standings": get_department_standings,
     }
 
@@ -846,6 +914,8 @@ def build_judge_server(host: str = "127.0.0.1", port: int = 8002, catalog_url: s
             {"id": "get_host_state", "name": "Get Live Host Projector State"},
             {"id": "host_reset_session", "name": "Reset Session With Per-Session Host Key"},
             {"id": "get_admin_stats", "name": "Get Organizer Session & Analytics Stats"},
+            {"id": "get_session_records", "name": "Get Detailed Records For A Session"},
+            {"id": "delete_session", "name": "Delete Session And All Its Records"},
             {"id": "get_department_standings", "name": "Get Department Championship Standings"},
         ],
     }

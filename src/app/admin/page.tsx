@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
-import type { AdminStats, DepartmentInfo, FacultyOption, GameConfig, LeaderboardRow, SessionSummary } from "@/lib/types";
+import type { AdminStats, DepartmentInfo, FacultyOption, GameConfig, LeaderboardRow, SessionRecords, SessionSummary } from "@/lib/types";
 
 type AdminTab = "overview" | "faculty" | "departments" | "config";
 
@@ -15,6 +15,9 @@ export default function AdminPage() {
   const [faculty, setFaculty] = useState<FacultyOption[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [selectedSessionRecords, setSelectedSessionRecords] = useState<SessionRecords | null>(null);
+  const [loadingSessionRecords, setLoadingSessionRecords] = useState(false);
+  const [lbSessionFilter, setLbSessionFilter] = useState("ALL");
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [config, setConfig] = useState<GameConfig>({
     event_title: "Christmas Faculty Challenge",
@@ -321,6 +324,41 @@ export default function AdminPage() {
     }
   };
 
+  const handleViewSessionRecords = async (code: string) => {
+    setLoadingSessionRecords(true);
+    try {
+      const res = await fetch(`/api/admin/session/records?session_id=${encodeURIComponent(code)}`, {
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load session records");
+      setSelectedSessionRecords(data);
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Failed to load records", isError: true });
+    } finally {
+      setLoadingSessionRecords(false);
+    }
+  };
+
+  const handleDeleteSession = async (code: string) => {
+    if (typeof window !== "undefined" && !window.confirm(`Delete session ${code} and all its players & round records?`)) {
+      return;
+    }
+    try {
+      const data = await adminPost("/api/admin/session/delete", { session_id: code });
+      if (selectedSessionRecords?.session.code === code) {
+        setSelectedSessionRecords(null);
+      }
+      setStatusMsg({
+        text: `Deleted session ${code} (${data.deleted_players ?? 0} players, ${data.deleted_rounds ?? 0} rounds).`,
+        isError: false,
+      });
+      loadOverview();
+    } catch (err) {
+      setStatusMsg({ text: err instanceof Error ? err.message : "Session delete failed", isError: true });
+    }
+  };
+
   const handleResetSession = async (code?: string) => {
     try {
       await adminPost("/api/admin/reset-leaderboard", code ? { session_id: code } : {});
@@ -328,6 +366,9 @@ export default function AdminPage() {
         text: code ? `Cleared rounds for session ${code}.` : "Cleared all rounds.",
         isError: false,
       });
+      if (code && selectedSessionRecords?.session.code === code) {
+        handleViewSessionRecords(code);
+      }
       loadOverview();
     } catch (err) {
       setStatusMsg({ text: err instanceof Error ? err.message : "Reset failed", isError: true });
@@ -339,6 +380,9 @@ export default function AdminPage() {
     try {
       await adminPost("/api/admin/round/delete", { round_id: roundId });
       setStatusMsg({ text: "Removed leaderboard entry.", isError: false });
+      if (selectedSessionRecords) {
+        handleViewSessionRecords(selectedSessionRecords.session.code);
+      }
       loadOverview();
     } catch (err) {
       setStatusMsg({ text: err instanceof Error ? err.message : "Delete failed", isError: true });
@@ -512,6 +556,14 @@ export default function AdminPage() {
                           <td className="px-3 py-2 font-mono">{s.team_count}</td>
                           <td className="px-3 py-2 font-mono">{s.completed_rounds}</td>
                           <td className="flex flex-wrap gap-1.5 px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => handleViewSessionRecords(s.code)}
+                              disabled={loadingSessionRecords}
+                              className="rounded-full border border-[#123528]/25 bg-white px-3 py-1 text-xs font-semibold text-[#123528] hover:bg-[#f6f2e9]"
+                            >
+                              View Records
+                            </button>
                             <Link
                               href={`/host?session=${encodeURIComponent(s.code)}`}
                               className="rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-3 py-1 text-xs font-semibold text-[#123528] no-underline hover:bg-[#dcebe2]"
@@ -527,9 +579,16 @@ export default function AdminPage() {
                             <button
                               type="button"
                               onClick={() => handleResetSession(s.code)}
-                              className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d] hover:bg-[#fbecec]"
+                              className="rounded-full border border-[#a67c37]/40 px-3 py-1 text-xs font-semibold text-[#7a5820] hover:bg-[#f6efe0]"
                             >
                               Clear Rounds
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSession(s.code)}
+                              className="rounded-full border border-[#8c2d2d]/30 bg-[#fbecec] px-3 py-1 text-xs font-semibold text-[#8c2d2d] hover:bg-[#f6dada]"
+                            >
+                              Delete Session
                             </button>
                           </td>
                         </tr>
@@ -539,14 +598,144 @@ export default function AdminPage() {
                 </div>
               </SpotlightCard>
 
+              {selectedSessionRecords && (
+                <SpotlightCard className="border-[#a67c37]/40 p-4 sm:p-7">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-serif text-2xl text-[#131614]">
+                        Session Records: <span className="font-mono text-[#123528]">{selectedSessionRecords.session.code}</span>
+                      </h2>
+                      <p className="text-xs text-[#656057]">
+                        {selectedSessionRecords.players.length} registered players · {selectedSessionRecords.rounds.length} rounds
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSession(selectedSessionRecords.session.code)}
+                        className="rounded-full border border-[#8c2d2d]/30 bg-[#fbecec] px-3.5 py-1.5 text-xs font-semibold text-[#8c2d2d] hover:bg-[#f6dada]"
+                      >
+                        Delete Entire Session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSessionRecords(null)}
+                        className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 text-xs font-semibold text-[#131614]"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mb-4 rounded-xl border border-[#123528]/10 bg-[#f6f2e9] p-3">
+                    <div className="mb-2 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
+                      Registered Players ({selectedSessionRecords.players.length})
+                    </div>
+                    {selectedSessionRecords.players.length === 0 ? (
+                      <p className="text-xs text-[#656057]">No players registered in this session.</p>
+                    ) : (
+                      <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                        {selectedSessionRecords.players.map((p, idx) => (
+                          <span
+                            key={`${p.player_name}-${p.player_department}-${idx}`}
+                            className="rounded-full border border-[#123528]/15 bg-white px-2.5 py-1 text-xs font-medium text-[#131614]"
+                          >
+                            {p.player_name}
+                            {p.player_department ? ` · ${p.player_department}` : ""}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedSessionRecords.department_standings.length > 0 && (
+                    <div className="mb-4 rounded-xl border border-[#123528]/10 bg-[#f6f2e9] p-3">
+                      <div className="mb-2 font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[#656057]">
+                        Department Standings
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedSessionRecords.department_standings.map((d, i) => (
+                          <span
+                            key={d.department}
+                            className="rounded-full border border-[#a67c37]/35 bg-[#fffdf8] px-3 py-1 font-mono text-xs text-[#123528]"
+                          >
+                            #{i + 1} {d.department}: <strong>{d.total_score} pts</strong> ({d.wins} wins)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="-mx-2 max-h-[280px] overflow-auto px-2">
+                    <table className="w-full border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                          <th className="px-3 py-2">Player</th>
+                          <th className="px-3 py-2">Player Dept</th>
+                          <th className="px-3 py-2">Target Dept</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2">Tiles</th>
+                          <th className="px-3 py-2">Score</th>
+                          <th className="px-3 py-2">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedSessionRecords.rounds.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-3 py-4 text-[#656057]">
+                              No rounds played in this session yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          selectedSessionRecords.rounds.map((r) => (
+                            <tr key={r.round_id} className="border-b border-[#123528]/10">
+                              <td className="px-3 py-2 font-semibold">{r.player_name}</td>
+                              <td className="px-3 py-2">{r.player_department || "—"}</td>
+                              <td className="px-3 py-2">{r.department}</td>
+                              <td className="px-3 py-2 font-mono uppercase">{r.status}</td>
+                              <td className="px-3 py-2 font-mono">{r.tiles_used}</td>
+                              <td className="px-3 py-2 font-mono font-semibold text-[#1b4d38]">{r.score}</td>
+                              <td className="px-3 py-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteLeaderboardRow(r.round_id)}
+                                  className="rounded-full border border-[#8c2d2d]/30 px-3 py-1 text-xs font-semibold text-[#8c2d2d] hover:bg-[#fbecec]"
+                                >
+                                  Remove
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </SpotlightCard>
+              )}
+
               <SpotlightCard className="p-4 sm:p-7">
-                <h2 className="font-serif text-2xl text-[#131614]">
-                  Leaderboard Management ({leaderboard.length})
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-2xl text-[#131614]">
+                    Leaderboard Management ({leaderboard.filter((r) => lbSessionFilter === "ALL" || (r.session_id || "default") === lbSessionFilter).length})
+                  </h2>
+                  <select
+                    value={lbSessionFilter}
+                    onChange={(e) => setLbSessionFilter(e.target.value)}
+                    className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3 py-1.5 text-xs font-medium text-[#131614]"
+                  >
+                    <option value="ALL">All Sessions</option>
+                    {sessions.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        Session {s.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="-mx-2 mt-3 max-h-[320px] overflow-auto px-2">
                   <table className="w-full border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="border-b border-[#123528]/10 text-left font-mono text-[0.68rem] uppercase text-[#656057]">
+                        <th className="px-3 py-2">Session</th>
                         <th className="px-3 py-2">Player</th>
                         <th className="px-3 py-2">Department</th>
                         <th className="px-3 py-2">Tiles</th>
@@ -555,15 +744,18 @@ export default function AdminPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {leaderboard.length === 0 ? (
+                      {leaderboard.filter((r) => lbSessionFilter === "ALL" || (r.session_id || "default") === lbSessionFilter).length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-3 py-4 text-[#656057]">
+                          <td colSpan={6} className="px-3 py-4 text-[#656057]">
                             No completed rounds yet.
                           </td>
                         </tr>
                       ) : (
-                        leaderboard.map((row, idx) => (
+                        leaderboard
+                          .filter((r) => lbSessionFilter === "ALL" || (r.session_id || "default") === lbSessionFilter)
+                          .map((row, idx) => (
                           <tr key={`${row.round_id || row.player_name}-${idx}`} className="border-b border-[#123528]/10">
+                            <td className="px-3 py-2 font-mono text-xs text-[#656057]">{row.session_id || "default"}</td>
                             <td className="px-3 py-2 font-semibold">{row.player_name}</td>
                             <td className="px-3 py-2">{row.department}</td>
                             <td className="px-3 py-2 font-mono">{row.tiles_used}</td>

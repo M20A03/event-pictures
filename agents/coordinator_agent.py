@@ -174,6 +174,13 @@ def build_coordinator_server(
                 sid = (qs.get("session_id") or [""])[0]
                 send_json(handler, 200, client.call(judge_url, "get_host_state", {"session_id": sid}))
                 return True
+            if path == "/api/admin/session/records":
+                if not _require_admin(handler):
+                    return True
+                qs = parse_qs(urlparse(raw_path).query)
+                sid = (qs.get("session_id") or [""])[0]
+                send_json(handler, 200, client.call(judge_url, "get_session_records", {"session_id": sid}))
+                return True
             if path == "/api/admin/overview":
                 if not _require_admin(handler):
                     return True
@@ -299,6 +306,7 @@ def build_coordinator_server(
                 "/api/host/reset": (judge_url, "host_reset_session"),
                 "/api/session/reset": (judge_url, "reset_leaderboard"),
                 "/api/admin/session/reset": (judge_url, "reset_leaderboard"),
+                "/api/admin/session/delete": (judge_url, "delete_session"),
                 "/api/progress": (judge_url, "get_player_progress"),
                 "/api/admin/faculty": (catalog_url, "upsert_faculty"),
                 "/api/admin/faculty/update": (catalog_url, "update_faculty"),

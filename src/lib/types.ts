@@ -15,6 +15,7 @@ export interface FacultyOption {
 
 export interface LeaderboardRow {
   round_id?: string;
+  session_id?: string;
   player_name: string;
   department: string;
   grid_size: number;
@@ -46,6 +47,33 @@ export interface SessionSummary {
   created_at: string;
   team_count: number;
   completed_rounds: number;
+}
+
+export interface SessionRecords {
+  session: {
+    code: string;
+    status: string;
+    created_at: string;
+  };
+  players: {
+    player_name: string;
+    player_department: string;
+    participant_type: string;
+    created_at: string;
+  }[];
+  rounds: {
+    round_id: string;
+    session_id: string;
+    player_name: string;
+    player_department: string;
+    department: string;
+    grid_size: number;
+    tiles_used: number;
+    score: number;
+    status: string;
+    updated_at: string;
+  }[];
+  department_standings: DepartmentStanding[];
 }
 
 export interface ActiveRoundSummary {
