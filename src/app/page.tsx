@@ -286,9 +286,6 @@ export default function PlayPage() {
       });
     }, containerRef);
     return () => ctx.revert();
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const filteredFaculty = useMemo(() => {
