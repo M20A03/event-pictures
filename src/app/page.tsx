@@ -102,12 +102,14 @@ export default function PlayPage() {
           if (joinRes.ok && joinData?.session_id) {
             sid = String(joinData.session_id).toUpperCase();
             serverTeams = Array.isArray(joinData.teams) && joinData.teams.length > 0 ? joinData.teams : ["Team 1"];
-          } else if (urlCode) {
-            throw new Error(joinData?.error || `Session "${urlCode}" is invalid or expired.`);
           } else {
             const created = await requestRailwaySessionCode();
             sid = created.session_id;
             serverTeams = created.teams;
+            if (urlCode) {
+              setCopiedMsg(`New session ${sid} started`);
+              setTimeout(() => setCopiedMsg(""), 3000);
+            }
           }
         } else {
           const created = await requestRailwaySessionCode();

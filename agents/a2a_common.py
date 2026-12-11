@@ -62,11 +62,15 @@ class A2AClient:
             },
         }
         resp = requests.post(f"{base_url.rstrip('/')}/a2a", json=body, timeout=self.timeout)
-        resp.raise_for_status()
-        data = resp.json()
+        try:
+            data = resp.json()
+        except Exception:
+            resp.raise_for_status()
+            raise A2ARequestError("Invalid response from backend agent")
         if "error" in data and data["error"] is not None:
             err = data["error"]
-            raise A2ARequestError(f"A2A error ({err.get('code')}): {err.get('message')}")
+            raise A2ARequestError(str(err.get("message") or "Request failed"))
+        resp.raise_for_status()
         result = data.get("result", {})
         artifacts = result.get("artifacts", [])
         if artifacts:
