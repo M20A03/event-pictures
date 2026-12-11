@@ -22,7 +22,15 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[#f6f2e9] text-[#131614] font-sans selection:bg-[#123528]/15 selection:text-[#123528]">
+      <body className="relative min-h-screen bg-[#f6f2e9] text-[#131614] font-sans selection:bg-[#123528]/15 selection:text-[#123528]">
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+          <img
+            src="/campus-bg.jpg"
+            alt=""
+            className="h-full w-full object-cover object-center opacity-[0.14] saturate-[0.7]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#f6f2e9]/65 via-[#f6f2e9]/85 to-[#f6f2e9]/95" />
+        </div>
         {children}
       </body>
     </html>
