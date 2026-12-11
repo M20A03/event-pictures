@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import gsap from "gsap";
 import { Navbar } from "@/components/Navbar";
@@ -59,7 +60,6 @@ export default function PlayPage() {
   const [starting, setStarting] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
-  const [hostView, setHostView] = useState(false);
   const [sessionError, setSessionError] = useState("");
 
   const requestRailwaySessionCode = async (): Promise<{ session_id: string; teams: string[] }> => {
@@ -606,80 +606,7 @@ export default function PlayPage() {
       <Navbar />
       <main ref={containerRef} className="mx-auto max-w-[1180px] px-3.5 py-5 pb-12 sm:px-6 sm:py-8 sm:pb-16">
         <AnimatePresence mode="wait">
-          {hostView ? (
-            <motion.div
-              key="host-view"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.25 }}
-            >
-              <SpotlightCard className="p-5 sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#123528]/10 pb-5">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#123528]/15 bg-[#eaf3ee] px-3 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-[#123528]">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#1b7a4e]" />
-                      Host Projector View
-                    </span>
-                    <h1 className="mt-2 font-serif text-3xl text-[#131614] sm:text-4xl">
-                      Join Session:{" "}
-                      <span className="rounded-xl border border-[#a67c37]/35 bg-[#efe9db] px-3 py-0.5 font-mono text-2xl tracking-widest text-[#123528] sm:text-3xl">
-                        {sessionId || "..."}
-                      </span>
-                    </h1>
-                    <p className="mt-1.5 text-sm text-[#656057]">
-                      Scan the QR code or enter the 6-character code at{" "}
-                      <strong className="text-[#123528]">event-pictures.vercel.app</strong>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="h-28 w-28 shrink-0 rounded-2xl border border-[#123528]/15 bg-[#fffdf8] p-1.5 shadow-xs sm:h-32 sm:w-32">
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&color=123528&bgcolor=fffdf8&data=${encodeURIComponent(
-                          typeof window !== "undefined"
-                            ? `${window.location.origin}/?session=${sessionId}`
-                            : `https://event-pictures.vercel.app/?session=${sessionId}`
-                        )}`}
-                        alt={`QR code for session ${sessionId}`}
-                        className="h-full w-full rounded-xl object-contain"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setHostView(false)}
-                      className="touch-manipulation rounded-full bg-[#123528] px-4 py-2.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] sm:text-sm"
-                    >
-                      Back to Game
-                    </button>
-                  </div>
-                </div>
-
-                {leaderboard.length > 0 && (
-                  <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {leaderboard.slice(0, 3).map((row, idx) => (
-                      <div
-                        key={`podium-${row.round_id || row.player_name}-${idx}`}
-                        className={`rounded-2xl border p-4 ${
-                          idx === 0
-                            ? "border-[#c9a45c]/60 bg-[#f6efe0]"
-                            : "border-[#123528]/12 bg-[#f6f2e9]"
-                        }`}
-                      >
-                        <div className="font-mono text-[0.68rem] uppercase tracking-[0.1em] text-[#7a5820]">
-                          {idx === 0 ? "1st Place" : idx === 1 ? "2nd Place" : "3rd Place"}
-                        </div>
-                        <div className="mt-1 truncate font-serif text-2xl text-[#131614]">{row.player_name}</div>
-                        <div className="mt-1 flex items-center justify-between font-mono text-xs text-[#656057]">
-                          <span className="truncate">{row.department}</span>
-                          <strong className="text-sm text-[#123528]">{row.score} pts</strong>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </SpotlightCard>
-            </motion.div>
-          ) : status === "idle" ? (
+          {status === "idle" ? (
             <motion.div
               key="setup"
               initial={{ opacity: 0, y: 10 }}
@@ -763,13 +690,12 @@ export default function PlayPage() {
                     >
                       Show QR
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setHostView(true)}
-                      className="touch-manipulation rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-3 py-1 text-xs font-semibold text-[#123528] transition hover:bg-[#dcebe2]"
+                    <Link
+                      href={sessionId ? `/host?session=${encodeURIComponent(sessionId)}` : "/host"}
+                      className="touch-manipulation rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-3 py-1 text-xs font-semibold text-[#123528] no-underline transition hover:bg-[#dcebe2]"
                     >
-                      Host View
-                    </button>
+                      Open Host Screen
+                    </Link>
                   </div>
                   <div className="flex w-full items-center gap-1.5 sm:w-auto">
                     <input

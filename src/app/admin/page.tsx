@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MagneticButton } from "@/components/MagneticButton";
@@ -457,7 +458,19 @@ export default function AdminPage() {
                           <td className="px-3 py-2 font-mono font-semibold text-[#123528]">{s.code}</td>
                           <td className="px-3 py-2 font-mono">{s.team_count}</td>
                           <td className="px-3 py-2 font-mono">{s.completed_rounds}</td>
-                          <td className="px-3 py-2">
+                          <td className="flex flex-wrap gap-1.5 px-3 py-2">
+                            <Link
+                              href={`/host?session=${encodeURIComponent(s.code)}`}
+                              className="rounded-full border border-[#123528]/20 bg-[#eaf3ee] px-3 py-1 text-xs font-semibold text-[#123528] no-underline hover:bg-[#dcebe2]"
+                            >
+                              Host Screen
+                            </Link>
+                            <Link
+                              href={`/?session=${encodeURIComponent(s.code)}`}
+                              className="rounded-full border border-[#a67c37]/35 bg-[#f6efe0] px-3 py-1 text-xs font-semibold text-[#7a5820] no-underline hover:bg-[#efe4cc]"
+                            >
+                              Play
+                            </Link>
                             <button
                               type="button"
                               onClick={() => handleResetSession(s.code)}

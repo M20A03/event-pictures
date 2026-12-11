@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { Leaderboard } from "@/components/leaderboard/Leaderboard";
@@ -54,6 +55,27 @@ export default function HostPage() {
     }
   };
 
+  const handleCreateSession = async () => {
+    try {
+      const res = await fetch("/api/session/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.session_id) throw new Error(data?.error || "Failed to create session");
+      const code = String(data.session_id).toUpperCase();
+      setSessionId(code);
+      setCodeInput(code);
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ep_session_id", code);
+        window.history.replaceState({}, "", `/host?session=${encodeURIComponent(code)}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create session");
+    }
+  };
+
   const leaderboard = hostState?.leaderboard || [];
   const active = hostState?.active_round || null;
   const shareUrl =
@@ -97,6 +119,21 @@ export default function HostPage() {
                 >
                   Connect Screen
                 </button>
+                <button
+                  type="button"
+                  onClick={handleCreateSession}
+                  className="rounded-full border border-[#a67c37]/40 bg-[#f6efe0] px-4 py-1.5 text-xs font-semibold text-[#7a5820] transition hover:bg-[#efe4cc]"
+                >
+                  New Session
+                </button>
+                {sessionId && (
+                  <Link
+                    href={`/?session=${encodeURIComponent(sessionId)}`}
+                    className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-4 py-1.5 text-xs font-semibold text-[#123528] no-underline transition hover:bg-[#ebe4d5]"
+                  >
+                    Play in Room
+                  </Link>
+                )}
               </div>
               {error && <p className="mt-2 text-xs font-medium text-[#8c2d2d]">{error}</p>}
             </div>
