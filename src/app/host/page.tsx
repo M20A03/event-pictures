@@ -14,6 +14,9 @@ export default function HostPage() {
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
   const [deptFilter, setDeptFilter] = useState("");
   const [error, setError] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     fetch("/api/departments")
@@ -34,16 +37,18 @@ export default function HostPage() {
     }
   }, []);
 
-  const fetchHostState = useCallback(async (sid: string) => {
-    if (!sid) return;
+  const fetchHostState = useCallback(async (sid: string): Promise<boolean> => {
+    if (!sid) return false;
     try {
       const res = await fetch(`/api/host/state?session_id=${encodeURIComponent(sid)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Session not found");
       setHostState(data);
       setError("");
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load host state");
+      return false;
     }
   }, []);
 
@@ -54,17 +59,33 @@ export default function HostPage() {
     return () => clearInterval(timer);
   }, [sessionId, fetchHostState]);
 
-  const handleLoadCode = () => {
-    const clean = codeInput.trim().toUpperCase();
-    if (!clean) return;
-    setSessionId(clean);
-    if (typeof window !== "undefined") {
-      sessionStorage.setItem("ep_session_id", clean);
-      window.history.replaceState({}, "", `/host?session=${encodeURIComponent(clean)}`);
+  const handleLoadCode = async () => {
+    const clean = codeInput.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    if (!clean) {
+      setError("Enter a 6-character session code.");
+      return;
     }
+    setConnecting(true);
+    setStatusMsg("");
+    setError("");
+    const ok = await fetchHostState(clean);
+    if (ok) {
+      setSessionId(clean);
+      setCodeInput(clean);
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ep_session_id", clean);
+        window.history.replaceState({}, "", `/host?session=${encodeURIComponent(clean)}`);
+      }
+      setStatusMsg(`Connected to session ${clean}`);
+      setTimeout(() => setStatusMsg(""), 2500);
+    }
+    setConnecting(false);
   };
 
   const handleCreateSession = async () => {
+    setCreating(true);
+    setStatusMsg("");
+    setError("");
     try {
       const res = await fetch("/api/session/new", {
         method: "POST",
@@ -80,8 +101,13 @@ export default function HostPage() {
         sessionStorage.setItem("ep_session_id", code);
         window.history.replaceState({}, "", `/host?session=${encodeURIComponent(code)}`);
       }
+      await fetchHostState(code);
+      setStatusMsg(`New session ${code} created`);
+      setTimeout(() => setStatusMsg(""), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create session");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -121,22 +147,27 @@ export default function HostPage() {
                   type="text"
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleLoadCode();
+                  }}
                   placeholder="Enter Session Code..."
                   className="rounded-full border border-[#123528]/15 bg-[#f6f2e9] px-3.5 py-1.5 font-mono text-sm uppercase outline-none focus:border-[#a67c37]"
                 />
                 <button
                   type="button"
                   onClick={handleLoadCode}
-                  className="rounded-full bg-[#123528] px-4 py-1.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38]"
+                  disabled={connecting || !codeInput.trim()}
+                  className="rounded-full bg-[#123528] px-4 py-1.5 text-xs font-semibold text-[#f6f2e9] transition hover:bg-[#1b4d38] disabled:opacity-50"
                 >
-                  Connect Screen
+                  {connecting ? "Connecting..." : "Connect Screen"}
                 </button>
                 <button
                   type="button"
                   onClick={handleCreateSession}
-                  className="rounded-full border border-[#a67c37]/40 bg-[#f6efe0] px-4 py-1.5 text-xs font-semibold text-[#7a5820] transition hover:bg-[#efe4cc]"
+                  disabled={creating}
+                  className="rounded-full border border-[#a67c37]/40 bg-[#f6efe0] px-4 py-1.5 text-xs font-semibold text-[#7a5820] transition hover:bg-[#efe4cc] disabled:opacity-50"
                 >
-                  New Session
+                  {creating ? "Creating..." : "New Session"}
                 </button>
                 {sessionId && (
                   <Link
@@ -147,6 +178,7 @@ export default function HostPage() {
                   </Link>
                 )}
               </div>
+              {statusMsg && <p className="mt-2 text-xs font-medium text-[#1b4d38]">{statusMsg}</p>}
               {error && <p className="mt-2 text-xs font-medium text-[#8c2d2d]">{error}</p>}
             </div>
 
