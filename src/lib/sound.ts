@@ -50,7 +50,9 @@ export function playWrongSound(enabled: boolean) {
 export function triggerConfetti() {
   if (typeof window === "undefined") return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll("[data-event-confetti]").forEach((element) => element.remove());
   const canvas = document.createElement("canvas");
+  canvas.dataset.eventConfetti = "true";
   canvas.style.position = "fixed";
   canvas.style.inset = "0";
   canvas.style.width = "100vw";
@@ -78,6 +80,7 @@ export function triggerConfetti() {
   }));
   const start = performance.now();
   const draw = (now: number) => {
+    if (!canvas.isConnected) return;
     const elapsed = now - start;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (const p of pieces) {
